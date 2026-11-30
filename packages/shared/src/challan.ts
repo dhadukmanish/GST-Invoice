@@ -1,5 +1,6 @@
 import { fmtDate } from './format';
 import { stateName } from './states';
+import { printLabel } from './print-i18n';
 import { resolveTemplate, type PrintCompany, type PrintCustomer, type TemplateConfig } from './template';
 
 export interface PrintChallanLine {
@@ -42,6 +43,7 @@ export function renderChallanHtml(
   // Same look as the invoice template: colour, font, logo, signature, footer.
   const T = resolveTemplate(opt.template);
   const S = T.show;
+  const L = (t: string) => printLabel(T.printLang, t);
   const P = /^#[0-9a-f]{3,8}$/i.test(T.primaryColor) ? T.primaryColor : '#1d4ed8';
   const img = (src?: string) => (src && /^data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,/i.test(src) ? src : '');
   const logo = S.logo ? img(c.logo) : '';
@@ -87,18 +89,19 @@ table.i th{background:${P};color:#fff;font-size:10px;text-transform:uppercase;pa
 table.i td{padding:5px 6px;vertical-align:top}table.i td+td,table.i th+th{border-left:1px solid #4b5563}
 table.i tfoot td{font-weight:700;border-top:1px solid #4b5563;border-bottom:1px solid #4b5563}.r{text-align:right}
 .sg{display:flex;justify-content:space-between;align-items:flex-end;padding:8px 10px;min-height:70px}
+${T.printLang && T.printLang !== 'en' ? '.t h1,.l,table.i th{letter-spacing:0!important}' : ''}
 </style></head><body><div class="s"><div class="b">
-<div class="t"><h1>${out ? 'DELIVERY CHALLAN (JOB WORK)' : 'INWARD CHALLAN (JOB WORK)'}</h1><span class="m">${out ? 'Goods returned after job work' : 'Material received for job work'}</span></div>
-<div class="h" style="display:flex;gap:12px;align-items:flex-start${T.headerAlign === 'center' ? ';flex-direction:column;align-items:center;text-align:center' : ''}">${logo ? `<img src="${logo}" style="max-height:60px;max-width:130px;object-fit:contain">` : ''}<div><div class="f">${esc(c.name)}</div>${S.companyAddress ? addr(c) : ''}${S.companyContact && c.phone ? `<div>Ph: ${esc(c.phone)}</div>` : ''}${c.gstin ? `<div><b>GSTIN: ${esc(c.gstin)}</b></div>` : ''}</div></div>
-<div class="g"><div><div class="l">${out ? 'Delivered to' : 'Received from'}</div><div style="font-weight:700;font-size:12.5px">${esc(party.name)}</div>${addr(party)}${party.gstin ? `<div><b>GSTIN: ${esc(party.gstin)}</b></div>` : ''}</div>
-<div><table>${meta.filter(([, v]) => v).map(([k, v]) => `<tr><td style="color:#4b5563;padding-right:10px">${k}</td><td><b>${esc(v)}</b></td></tr>`).join('')}</table></div></div>
-<table class="i"><thead><tr>${cols.map((c2) => `<th${c2.r ? ' class="r"' : ''}>${c2.h}</th>`).join('')}</tr></thead>
+<div class="t"><h1>${L(out ? 'DELIVERY CHALLAN (JOB WORK)' : 'INWARD CHALLAN (JOB WORK)')}</h1><span class="m">${L(out ? 'Goods returned after job work' : 'Material received for job work')}</span></div>
+<div class="h" style="display:flex;gap:12px;align-items:flex-start${T.headerAlign === 'center' ? ';flex-direction:column;align-items:center;text-align:center' : ''}">${logo ? `<img src="${logo}" style="max-height:60px;max-width:130px;object-fit:contain">` : ''}<div><div class="f">${esc(c.name)}</div>${S.companyAddress ? addr(c) : ''}${S.companyContact && c.phone ? `<div>${L('Ph:')} ${esc(c.phone)}</div>` : ''}${c.gstin ? `<div><b>GSTIN: ${esc(c.gstin)}</b></div>` : ''}</div></div>
+<div class="g"><div><div class="l">${L(out ? 'Delivered to' : 'Received from')}</div><div style="font-weight:700;font-size:12.5px">${esc(party.name)}</div>${addr(party)}${party.gstin ? `<div><b>GSTIN: ${esc(party.gstin)}</b></div>` : ''}</div>
+<div><table>${meta.filter(([, v]) => v).map(([k, v]) => `<tr><td style="color:#4b5563;padding-right:10px">${L(k)}</td><td><b>${esc(v)}</b></td></tr>`).join('')}</table></div></div>
+<table class="i"><thead><tr>${cols.map((c2) => `<th${c2.r ? ' class="r"' : ''}>${L(c2.h)}</th>`).join('')}</tr></thead>
 <tbody>${lines.map((l, i) => `<tr>${cols.map((c2) => `<td${c2.r ? ' class="r"' : ''}>${c2.v(l, i)}</td>`).join('')}</tr>`).join('')}
 <tr style="height:${Math.max(0, 8 - lines.length) * 18}px">${cols.map(() => '<td></td>').join('')}</tr></tbody>
 <tfoot><tr>${cols
     .map((c2) =>
       c2.h === 'Quality / Description'
-        ? '<td>Total</td>'
+        ? `<td>${L('Total')}</td>`
         : c2.h === 'Qty'
           ? `<td class="r">${num(tot('qty'))}</td>`
           : c2.h === 'Taka'
@@ -112,7 +115,7 @@ table.i tfoot td{font-weight:700;border-top:1px solid #4b5563;border-bottom:1px 
                   : '<td></td>',
     )
     .join('')}</tr></tfoot></table>
-${ch.notes ? `<div style="padding:6px 10px;border-bottom:1px solid #4b5563"><span class="l">Notes: </span>${esc(ch.notes)}</div>` : ''}
-<div class="sg"><div class="m">Receiver's Signature</div><div style="text-align:right">${sign ? `<img src="${sign}" style="max-height:44px;max-width:140px;display:block;margin-left:auto">` : '<div style="height:30px"></div>'}For <b>${esc(c.name)}</b><div class="m">${esc(T.signatureLabel)}</div></div></div>
+${ch.notes ? `<div style="padding:6px 10px;border-bottom:1px solid #4b5563"><span class="l">${L('Notes:')} </span>${esc(ch.notes)}</div>` : ''}
+<div class="sg"><div class="m">${L("Receiver's Signature")}</div><div style="text-align:right">${sign ? `<img src="${sign}" style="max-height:44px;max-width:140px;display:block;margin-left:auto">` : '<div style="height:30px"></div>'}${L('For')} <b>${esc(c.name)}</b><div class="m">${esc(L(T.signatureLabel))}</div></div></div>
 </div><div class="m" style="text-align:center;padding:6px">Job-work challan — not a tax invoice. Computer generated.</div></div></body></html>`;
 }

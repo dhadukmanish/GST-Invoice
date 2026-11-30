@@ -4,6 +4,7 @@ import clsx from 'clsx';
 import { AlertTriangle, CheckCircle2, Info, Loader2, Search, X } from 'lucide-react';
 import { money } from '@gst/shared';
 import { useToast } from '@/lib/store';
+import { useT } from '@/lib/i18n';
 
 export const cx = clsx;
 
@@ -128,7 +129,9 @@ const STATUS: Record<string, string> = {
   rejected: 'bg-slate-100 text-slate-600 ring-1 ring-slate-300',
 };
 export function Badge({ status, children, className }: { status?: string; children?: ReactNode; className?: string }) {
-  return <span className={cx('inline-flex items-center rounded px-1.5 py-px text-[11px] font-semibold capitalize', STATUS[status ?? ''] ?? 'bg-slate-100 text-slate-700', className)}>{children ?? status}</span>;
+  const t = useT();
+  const label = status ? t(status.charAt(0).toUpperCase() + status.slice(1)) : status;
+  return <span className={cx('inline-flex items-center rounded px-1.5 py-px text-[11px] font-semibold capitalize', STATUS[status ?? ''] ?? 'bg-slate-100 text-slate-700', className)}>{children ?? label}</span>;
 }
 
 export function Money({ v, className }: { v: number | string | null | undefined; className?: string }) {

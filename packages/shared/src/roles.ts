@@ -34,7 +34,7 @@ export function can(role: string | null | undefined, p: Permission): boolean {
 export function routeAllowed(role: string, method: string, url: string): boolean {
   const path = url.split('?')[0];
   if (role === 'admin' || role === 'accountant' || role === 'staff' || role === 'superadmin') return true;
-  if (path === '/api/auth/change-password' || path === '/api/auth/me') return true;
+  if (path === '/api/auth/change-password' || path === '/api/auth/me' || path === '/api/auth/language' || path === '/api/auth/switch' || path === '/api/companies') return true;
   if (role === 'ca') return method === 'GET';
   if (role === 'dispatch') {
     if (method === 'GET') {
@@ -50,6 +50,7 @@ export function routeAllowed(role: string, method: string, url: string): boolean
         '/api/settings/company',
         '/api/templates',
         '/api/reports/jobwork-stock',
+        '/api/search',
       ].some((p) => path === p || path.startsWith(`${p}/`));
     }
     if (path.startsWith('/api/challans')) return !path.startsWith('/api/challans/invoice-draft');

@@ -1,6 +1,7 @@
 import qrcode from 'qrcode-generator';
 import { amountInWords, amt, fmtDate, money } from './format';
 import { stateName } from './states';
+import { printLabel, type PrintLang } from './print-i18n';
 
 /**
  * Invoice print renderer → one self-contained HTML document. Same code runs in the browser (preview,
@@ -19,6 +20,8 @@ export interface TemplateConfig {
   fontFamily: string;
   fontSize: number;
   pageSize: 'A4' | 'A5' | '80mm' | '58mm';
+  /** Language of the printed labels (English / Gujarati / Hindi). */
+  printLang: PrintLang;
   headerAlign: 'left' | 'center';
   signatureLabel: string;
   footerText: string;
@@ -79,6 +82,7 @@ const BASE: TemplateConfig = {
   fontFamily: 'Inter, Arial, sans-serif',
   fontSize: 11,
   pageSize: 'A4',
+  printLang: 'en',
   headerAlign: 'left',
   signatureLabel: 'Authorised Signatory',
   footerText: 'This is a computer generated invoice.',
@@ -242,6 +246,7 @@ export function renderInvoiceHtml(data: PrintData, cfgIn?: Partial<TemplateConfi
 function renderPage(d: PrintData, cfg: TemplateConfig): string {
   const { company: c, customer: cu, invoice: inv, lines } = d;
   const S = cfg.show;
+  const L = (t: string) => printLabel(cfg.printLang, t);
   const P = safeColor(cfg.primaryColor, '#1d4ed8');
   const T = safeColor(cfg.textColor, '#111827');
   const minimal = cfg.preset === 'minimal';
@@ -303,7 +308,7 @@ function renderPage(d: PrintData, cfg: TemplateConfig): string {
       <div class="fname">${esc(c.name)}</div>
       ${c.legalName && c.legalName !== c.name ? `<div class="muted">${esc(c.legalName)}</div>` : ''}
       ${S.companyAddress ? `<div>${addressBlock(c)}</div>` : ''}
-      ${S.companyContact ? `<div>${[c.phone ? `Ph: ${esc(c.phone)}` : '', c.email ? esc(c.email) : ''].filter(Boolean).join(' &nbsp;|&nbsp; ')}</div>` : ''}
+      ${S.companyContact ? `<div>${[c.phone ? `${L('Ph:')} ${esc(c.phone)}` : '', c.email ? esc(c.email) : ''].filter(Boolean).join(' &nbsp;|&nbsp; ')}</div>` : ''}
       ${c.gstin ? `<div><b>GSTIN: ${esc(c.gstin)}</b>${c.pan ? ` &nbsp; PAN: ${esc(c.pan)}` : ''}</div>` : ''}
     </div>
   </div>`;
@@ -364,23 +369,24 @@ table.tax th{background:#f3f4f6}
 .stamp{display:inline-block;line-height:1.5;padding:0 8px;border-radius:10px;font-size:${cfg.fontSize - 2}px;font-weight:700;text-transform:uppercase}
 .st-paid{background:#dcfce7;color:#166534}.st-partial{background:#fef3c7;color:#92400e}.st-unpaid{background:#fee2e2;color:#991b1b}.st-cancelled{background:#e5e7eb;color:#374151}
 @media print{.sheet{padding:0;width:auto}}
+${cfg.printLang && cfg.printLang !== 'en' ? '.title h1,.copy,.lbl,table.items th{letter-spacing:0!important}' : ''}
 </style></head><body><div class="sheet"><div class="box">
-<div class="title"><h1>${esc(cfg.title || 'TAX INVOICE')}</h1><span class="copy">${esc(cfg.copyLabel)}</span></div>
+<div class="title"><h1>${esc(L(cfg.title || 'TAX INVOICE'))}</h1><span class="copy">${esc(L(cfg.copyLabel))}</span></div>
 ${head}
 <div class="grid">
   <div>
-    <div class="lbl">Bill To</div>
+    <div class="lbl">${L('Bill To')}</div>
     <div style="font-weight:700;font-size:${cfg.fontSize + 1.5}px">${esc(cu.name)}</div>
     <div>${addressBlock(cu)}</div>
-    ${cu.gstin ? `<div><b>GSTIN: ${esc(cu.gstin)}</b></div>` : '<div class="muted">Unregistered</div>'}
-    ${S.customerContact && (cu.phone || cu.email) ? `<div>${[cu.phone ? `Ph: ${esc(cu.phone)}` : '', esc(cu.email ?? '')].filter(Boolean).join(' | ')}</div>` : ''}
-    ${inv.shipTo ? `<div class="lbl" style="margin-top:6px">Ship To</div><div>${nl(inv.shipTo)}</div>` : ''}
+    ${cu.gstin ? `<div><b>GSTIN: ${esc(cu.gstin)}</b></div>` : `<div class="muted">${L('Unregistered')}</div>`}
+    ${S.customerContact && (cu.phone || cu.email) ? `<div>${[cu.phone ? `${L('Ph:')} ${esc(cu.phone)}` : '', esc(cu.email ?? '')].filter(Boolean).join(' | ')}</div>` : ''}
+    ${inv.shipTo ? `<div class="lbl" style="margin-top:6px">${L('Ship To')}</div><div>${nl(inv.shipTo)}</div>` : ''}
   </div>
-  <div><table class="meta">${meta.map(([k, v]) => `<tr><td>${esc(k)}</td><td><b>${esc(v)}</b></td></tr>`).join('')}
-  ${S.paidBalance && inv.status ? `<tr><td>Status</td><td><span class="stamp st-${esc(inv.status)}">${esc(inv.status)}</span></td></tr>` : ''}</table></div>
+  <div><table class="meta">${meta.map(([k, v]) => `<tr><td>${esc(L(k))}</td><td><b>${esc(v)}</b></td></tr>`).join('')}
+  ${S.paidBalance && inv.status ? `<tr><td>${L('Status')}</td><td><span class="stamp st-${esc(inv.status)}">${esc(L(inv.status.charAt(0).toUpperCase() + inv.status.slice(1)))}</span></td></tr>` : ''}</table></div>
 </div>
 <table class="items">
-<thead><tr>${cols.map((col) => `<th class="${col.align === 'right' ? 'r' : col.align === 'center' ? 'c' : ''}"${col.w ? ` style="width:${col.w}"` : ''}>${col.h}</th>`).join('')}</tr></thead>
+<thead><tr>${cols.map((col) => `<th class="${col.align === 'right' ? 'r' : col.align === 'center' ? 'c' : ''}"${col.w ? ` style="width:${col.w}"` : ''}>${esc(L(col.h))}</th>`).join('')}</tr></thead>
 <tbody>${lines
     .map((l, i) => `<tr>${cols.map((col) => `<td class="${col.align === 'right' ? 'r' : col.align === 'center' ? 'c' : ''}">${col.cell(l, i)}</td>`).join('')}</tr>`)
     .join('')}
@@ -389,7 +395,7 @@ ${!minimal && !modern ? `<tr style="height:${Math.max(0, 6 - lines.length) * 18}
 <tfoot><tr>${cols
     .map((col) =>
       col.h === 'Item / Description'
-        ? '<td>Total</td>'
+        ? `<td>${L('Total')}</td>`
         : col.h === 'Qty'
           ? `<td class="r">${qtyFmt(qtyTotal)}</td>`
           : col.h === 'Taka'
@@ -406,10 +412,10 @@ ${!minimal && !modern ? `<tr style="height:${Math.max(0, 6 - lines.length) * 18}
 </table>
 <div class="bottom">
   <div>
-    ${S.amountInWords ? `<div class="lbl">Amount in words</div><div style="font-weight:600">${esc(amountInWords(inv.total))}</div>` : ''}
+    ${S.amountInWords ? `<div class="lbl">${L('Amount in words')}</div><div style="font-weight:600">${esc(amountInWords(inv.total))}</div>` : ''}
     ${
       S.taxSummary
-        ? `<table class="tax"><thead><tr><th>GST %</th><th class="r">Taxable</th>${inv.isInterstate ? '<th class="r">IGST</th>' : '<th class="r">CGST</th><th class="r">SGST</th>'}<th class="r">Total Tax</th></tr></thead><tbody>${rateRows
+        ? `<table class="tax"><thead><tr><th>GST %</th><th class="r">${L('Taxable')}</th>${inv.isInterstate ? '<th class="r">IGST</th>' : '<th class="r">CGST</th><th class="r">SGST</th>'}<th class="r">${L('Total Tax')}</th></tr></thead><tbody>${rateRows
             .map(
               ([rate, v]) =>
                 `<tr><td>${rate}%</td><td class="r">${amt(v.taxable)}</td>${inv.isInterstate ? `<td class="r">${amt(v.tax)}</td>` : `<td class="r">${amt(v.tax / 2)}</td><td class="r">${amt(v.tax - Math.round((v.tax / 2) * 100) / 100)}</td>`}<td class="r">${amt(v.tax)}</td></tr>`,
@@ -419,23 +425,23 @@ ${!minimal && !modern ? `<tr style="height:${Math.max(0, 6 - lines.length) * 18}
     }
     ${
       S.bankDetails && (c.bankName || c.accountNo)
-        ? `<div class="lbl" style="margin-top:8px">Bank Details</div><div>${[c.accountName ? `A/c Name: ${esc(c.accountName)}` : '', c.bankName ? `Bank: ${esc(c.bankName)}` : '', c.accountNo ? `A/c No: <b>${esc(c.accountNo)}</b>` : '', c.ifsc ? `IFSC: ${esc(c.ifsc)}` : '', c.branch ? `Branch: ${esc(c.branch)}` : ''].filter(Boolean).join('<br>')}</div>`
+        ? `<div class="lbl" style="margin-top:8px">${L('Bank Details')}</div><div>${[c.accountName ? `${L('A/c Name:')} ${esc(c.accountName)}` : '', c.bankName ? `${L('Bank:')} ${esc(c.bankName)}` : '', c.accountNo ? `${L('A/c No:')} <b>${esc(c.accountNo)}</b>` : '', c.ifsc ? `IFSC: ${esc(c.ifsc)}` : '', c.branch ? `${L('Branch:')} ${esc(c.branch)}` : ''].filter(Boolean).join('<br>')}</div>`
         : ''
     }
-    ${qr ? `<div class="qr">${qr}<div><b>Scan &amp; Pay (UPI)</b><div class="muted">${esc(c.upiId)}</div></div></div>` : ''}
+    ${qr ? `<div class="qr">${qr}<div><b>${esc(L('Scan & Pay (UPI)'))}</b><div class="muted">${esc(c.upiId)}</div></div></div>` : ''}
   </div>
   <div>
-    <table class="tot">${totalsRows.map(([k, v]) => `<tr><td>${k}</td><td class="r">${v}</td></tr>`).join('')}
-      <tr class="grand"><td>Grand Total</td><td class="r">${money(inv.total)}</td></tr>
-      ${S.paidBalance && ((inv.paid ?? 0) > 0 || (inv.deductions ?? 0) > 0) ? `${(inv.paid ?? 0) > 0 ? `<tr><td>Received</td><td class="r">${amt(inv.paid)}</td></tr>` : ''}${(inv.deductions ?? 0) > 0 ? `<tr><td>Kasar / Claim / TDS</td><td class="r">${amt(inv.deductions)}</td></tr>` : ''}<tr><td><b>Balance Due</b></td><td class="r"><b>${money(balance)}</b></td></tr>` : ''}
+    <table class="tot">${totalsRows.map(([k, v]) => `<tr><td>${L(k)}</td><td class="r">${v}</td></tr>`).join('')}
+      <tr class="grand"><td>${L('Grand Total')}</td><td class="r">${money(inv.total)}</td></tr>
+      ${S.paidBalance && ((inv.paid ?? 0) > 0 || (inv.deductions ?? 0) > 0) ? `${(inv.paid ?? 0) > 0 ? `<tr><td>${L('Received')}</td><td class="r">${amt(inv.paid)}</td></tr>` : ''}${(inv.deductions ?? 0) > 0 ? `<tr><td>${L('Kasar / Claim / TDS')}</td><td class="r">${amt(inv.deductions)}</td></tr>` : ''}<tr><td><b>${L('Balance Due')}</b></td><td class="r"><b>${money(balance)}</b></td></tr>` : ''}
     </table>
   </div>
 </div>
-${S.notes && inv.notes ? `<div style="padding:6px 10px;border-top:${bd}"><span class="lbl">Notes: </span>${nl(inv.notes)}</div>` : ''}
-${S.terms && c.terms ? `<div style="padding:6px 10px;border-top:${bd}"><div class="lbl">Terms &amp; Conditions</div><div class="muted" style="color:${T}">${nl(c.terms)}</div></div>` : ''}
-${S.signature ? `<div class="sign"><div class="muted">Receiver's Signature</div><div style="text-align:right">${sign ? `<img src="${sign}" alt="">` : '<div style="height:36px"></div>'}<div>For <b>${esc(c.name)}</b></div><div class="muted">${esc(cfg.signatureLabel)}</div></div></div>` : ''}
+${S.notes && inv.notes ? `<div style="padding:6px 10px;border-top:${bd}"><span class="lbl">${L('Notes:')} </span>${nl(inv.notes)}</div>` : ''}
+${S.terms && c.terms ? `<div style="padding:6px 10px;border-top:${bd}"><div class="lbl">${esc(L('Terms & Conditions'))}</div><div class="muted" style="color:${T}">${nl(c.terms)}</div></div>` : ''}
+${S.signature ? `<div class="sign"><div class="muted">${L("Receiver's Signature")}</div><div style="text-align:right">${sign ? `<img src="${sign}" alt="">` : '<div style="height:36px"></div>'}<div>${L('For')} <b>${esc(c.name)}</b></div><div class="muted">${esc(L(cfg.signatureLabel))}</div></div></div>` : ''}
 </div>
-${cfg.footerText ? `<div class="foot">${esc(cfg.footerText)}</div>` : ''}
+${cfg.footerText ? `<div class="foot">${esc(L(cfg.footerText))}</div>` : ''}
 </div></body></html>`;
   return html;
 }
@@ -444,30 +450,31 @@ function renderThermal(d: PrintData, cfg: TemplateConfig): string {
   const { company: c, customer: cu, invoice: inv, lines } = d;
   const S = cfg.show;
   const w = cfg.pageSize === '58mm' ? '58mm' : '80mm';
+  const L = (t: string) => printLabel(cfg.printLang, t);
   const balance = inv.balance ?? inv.total - (inv.paid ?? 0) - (inv.deductions ?? 0);
   const qr = S.upiQr && c.upiId ? upiQrSvg(c.upiId, c.name, balance > 0 ? balance : inv.total, `Invoice ${inv.invoiceNo}`, 2) : '';
   const logo = S.logo ? safeImg(c.logo) : '';
-  const row = (k: string, v: string, b = false) => `<tr${b ? ' style="font-weight:800;font-size:1.15em"' : ''}><td>${k}</td><td class="r">${v}</td></tr>`;
+  const row = (k: string, v: string, b = false) => `<tr${b ? ' style="font-weight:800;font-size:1.15em"' : ''}><td>${L(k)}</td><td class="r">${v}</td></tr>`;
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(inv.invoiceNo)}</title>
 <style>@page{size:${w} auto;margin:2mm}*{box-sizing:border-box}body{margin:0;background:#fff;font-family:${cfg.fontFamily};font-size:${cfg.fontSize}px;line-height:1.35;color:#000}
 .s{width:${w};max-width:100%;margin:0 auto;padding:3mm}.c{text-align:center}.r{text-align:right}hr{border:0;border-top:1px dashed #000;margin:5px 0}
 table{width:100%;border-collapse:collapse}td,th{padding:1px 0;vertical-align:top}th{text-align:left;border-bottom:1px dashed #000}.m{font-size:.9em}
 img.l{max-height:48px;max-width:60%}.qr svg{width:110px;height:110px}</style></head><body><div class="s">
 <div class="c">${logo ? `<img class="l" src="${logo}"><br>` : ''}<b style="font-size:1.3em">${esc(c.name)}</b><br>
-${S.companyAddress ? `${addressBlock(c)}<br>` : ''}${S.companyContact && c.phone ? `Ph: ${esc(c.phone)}<br>` : ''}${c.gstin ? `GSTIN: ${esc(c.gstin)}` : ''}</div>
-<hr><div class="c"><b>${esc(cfg.title || 'TAX INVOICE')}</b></div>
-<table class="m"><tr><td>No: <b>${esc(inv.invoiceNo)}</b></td><td class="r">${fmtDate(inv.invoiceDate)}</td></tr></table>
-<div class="m">To: <b>${esc(cu.name)}</b>${cu.gstin ? `<br>GSTIN: ${esc(cu.gstin)}` : ''}${S.customerContact && cu.phone ? `<br>Ph: ${esc(cu.phone)}` : ''}</div>
-<hr><table><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amt</th></tr></thead><tbody>
+${S.companyAddress ? `${addressBlock(c)}<br>` : ''}${S.companyContact && c.phone ? `${L('Ph:')} ${esc(c.phone)}<br>` : ''}${c.gstin ? `GSTIN: ${esc(c.gstin)}` : ''}</div>
+<hr><div class="c"><b>${esc(L(cfg.title || 'TAX INVOICE'))}</b></div>
+<table class="m"><tr><td>${L('No:')} <b>${esc(inv.invoiceNo)}</b></td><td class="r">${fmtDate(inv.invoiceDate)}</td></tr></table>
+<div class="m">${L('To:')} <b>${esc(cu.name)}</b>${cu.gstin ? `<br>GSTIN: ${esc(cu.gstin)}` : ''}${S.customerContact && cu.phone ? `<br>${L('Ph:')} ${esc(cu.phone)}` : ''}</div>
+<hr><table><thead><tr><th>${L('Item')}</th><th class="r">${L('Qty')}</th><th class="r">${L('Rate')}</th><th class="r">${L('Amt')}</th></tr></thead><tbody>
 ${lines.map((l) => `<tr><td colspan="4">${esc(l.name)} <span class="m">(${l.gstRate}%${(l.stitches ?? 0) > 0 ? ` · ${l.stitches} st.` : ''})</span></td></tr><tr><td></td><td class="r">${qtyFmt(l.qty)}</td><td class="r">${amt(l.rate)}</td><td class="r">${amt(l.total)}</td></tr>`).join('')}
 </tbody></table><hr><table>
 ${row('Taxable', amt(inv.taxable))}${inv.discount > 0 ? row('Discount', `-${amt(inv.discount)}`) : ''}${inv.isInterstate ? row('IGST', amt(inv.igst)) : row('CGST', amt(inv.cgst)) + row('SGST', amt(inv.sgst))}
 ${Math.abs(inv.roundOff) > 0.004 ? row('Round Off', amt(inv.roundOff)) : ''}${row('TOTAL', money(inv.total), true)}
 ${S.paidBalance && ((inv.paid ?? 0) > 0 || (inv.deductions ?? 0) > 0) ? row('Received', amt(inv.paid)) + ((inv.deductions ?? 0) > 0 ? row('Kasar/TDS', amt(inv.deductions)) : '') + row('Balance', money(balance)) : ''}</table>
 ${S.amountInWords ? `<div class="m">${esc(amountInWords(inv.total))}</div>` : ''}
-${qr ? `<hr><div class="c qr">${qr}<div class="m">Scan to pay · ${esc(c.upiId)}</div></div>` : ''}
+${qr ? `<hr><div class="c qr">${qr}<div class="m">${L('Scan to pay')} · ${esc(c.upiId)}</div></div>` : ''}
 ${S.terms && c.terms ? `<hr><div class="m">${nl(c.terms)}</div>` : ''}
-<hr><div class="c m">${esc(cfg.footerText || 'Thank you! Visit again.')}</div></div></body></html>`;
+<hr><div class="c m">${esc(L(cfg.footerText || 'Thank you! Visit again.'))}</div></div></body></html>`;
 }
 
 /** Sample data for template previews. */

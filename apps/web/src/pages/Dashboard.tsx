@@ -4,10 +4,13 @@ import { AlertCircle, ArrowRight } from 'lucide-react';
 import { fmtDate, money } from '@gst/shared';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/store';
+import { useT } from '@/lib/i18n';
 import { Badge, Loading, Money, Stat } from '@/components/ui';
+import { SampleData } from '@/components/SampleData';
 
 export default function Dashboard() {
   const session = useAuth((s) => s.session);
+  const t = useT();
   const q = useQuery({ queryKey: ['dashboard'], queryFn: () => api.get<any>('/api/dashboard') });
   if (q.isLoading || !q.data) return <Loading />;
   const { kpi, trend, recent, topDue } = q.data;
@@ -22,10 +25,11 @@ export default function Dashboard() {
           <ArrowRight className="h-4 w-4" />
         </Link>
       )}
+      <SampleData />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-lg font-bold">Good {hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}{session?.user.name ? `, ${session.user.name.split(' ')[0]}` : ''}</h2>
-          <p className="text-sm text-slate-500">Here's your business today.</p>
+          <h2 className="text-lg font-bold">{t(hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening')}{session?.user.name ? `, ${session.user.name.split(' ')[0]}` : ''}</h2>
+          <p className="text-sm text-slate-500">{t("Here's your business today.")}</p>
         </div>
       </div>
       {q.data.jobwork && q.data.jobwork.over1 > 0 && (
@@ -39,25 +43,25 @@ export default function Dashboard() {
         </Link>
       )}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Today's Sales" value={money(kpi.today_sales)} sub={`${kpi.today_count} invoice(s) · received ${money(kpi.today_received)}`} />
-        <Stat label="This Month" value={money(kpi.month_sales)} sub={`${kpi.month_count} invoices · GST ${money(kpi.month_tax)}`} />
-        <Stat label="Outstanding" value={money(kpi.outstanding)} sub={`${kpi.outstanding_customers} customer(s)`} tone="red" />
-        <Stat label="Overdue" value={money(kpi.overdue)} sub={`Received this month ${money(kpi.month_received)}`} tone={kpi.overdue > 0 ? 'amber' : undefined} />
+        <Stat label={t("Today's Sales")} value={money(kpi.today_sales)} sub={`${kpi.today_count} invoice(s) · received ${money(kpi.today_received)}`} />
+        <Stat label={t('This Month')} value={money(kpi.month_sales)} sub={`${kpi.month_count} invoices · GST ${money(kpi.month_tax)}`} />
+        <Stat label={t('Outstanding')} value={money(kpi.outstanding)} sub={`${kpi.outstanding_customers} ${t('customer(s)')}`} tone="red" />
+        <Stat label={t('Overdue')} value={money(kpi.overdue)} sub={`${t('Received this month')} ${money(kpi.month_received)}`} tone={kpi.overdue > 0 ? 'amber' : undefined} />
       </div>
 
       <div className="card p-4">
         <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-sm font-semibold">Last 14 days</h3>
+          <h3 className="text-sm font-semibold">{t('Last 14 days')}</h3>
           <div className="flex gap-3 text-[11px] text-slate-500">
-            <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-sm bg-brand-600" /> Sales</span>
-            <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-sm bg-emerald-500" /> Received</span>
+            <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-sm bg-brand-600" /> {t('Sales')}</span>
+            <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-sm bg-emerald-500" /> {t('Received')}</span>
           </div>
         </div>
         <div className="flex h-32 items-end gap-1 sm:gap-2">
-          {trend.map((t: any) => (
-            <div key={t.d} className="group relative flex h-full flex-1 items-end justify-center gap-[2px]" title={`${fmtDate(t.d)} · Sales ${money(t.sales)} · Received ${money(t.received)}`}>
-              <div className="w-1/2 max-w-[14px] rounded-t bg-brand-600" style={{ height: `${(t.sales / max) * 100}%`, minHeight: t.sales ? 3 : 1 }} />
-              <div className="w-1/2 max-w-[14px] rounded-t bg-emerald-500" style={{ height: `${(t.received / max) * 100}%`, minHeight: t.received ? 3 : 1 }} />
+          {trend.map((d: any) => (
+            <div key={d.d} className="group relative flex h-full flex-1 items-end justify-center gap-[2px]" title={`${fmtDate(d.d)} · ${t('Sales')} ${money(d.sales)} · ${t('Received')} ${money(d.received)}`}>
+              <div className="w-1/2 max-w-[14px] rounded-t bg-brand-600" style={{ height: `${(d.sales / max) * 100}%`, minHeight: d.sales ? 3 : 1 }} />
+              <div className="w-1/2 max-w-[14px] rounded-t bg-emerald-500" style={{ height: `${(d.received / max) * 100}%`, minHeight: d.received ? 3 : 1 }} />
             </div>
           ))}
         </div>
@@ -70,8 +74,8 @@ export default function Dashboard() {
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="card lg:col-span-2">
           <div className="flex items-center justify-between border-b border-line px-4 py-3">
-            <h3 className="text-sm font-semibold">Recent invoices</h3>
-            <Link to="/invoices" className="text-xs font-semibold text-brand-700">View all</Link>
+            <h3 className="text-sm font-semibold">{t('Recent invoices')}</h3>
+            <Link to="/invoices" className="text-xs font-semibold text-brand-700">{t('View all')}</Link>
           </div>
           {recent.length ? (
             <div className="divide-y divide-slate-100">
@@ -89,13 +93,13 @@ export default function Dashboard() {
               ))}
             </div>
           ) : (
-            <div className="p-8 text-center text-sm text-slate-500">No invoices yet. <Link to="/invoices/new" className="font-semibold text-brand-700">Create your first invoice</Link></div>
+            <div className="p-8 text-center text-sm text-slate-500">{t('No invoices yet.')} <Link to="/invoices/new" className="font-semibold text-brand-700">{t('Create your first invoice')}</Link></div>
           )}
         </div>
         <div className="card">
           <div className="flex items-center justify-between border-b border-line px-4 py-3">
-            <h3 className="text-sm font-semibold">Top dues</h3>
-            <Link to="/reports?tab=outstanding" className="text-xs font-semibold text-brand-700">Report</Link>
+            <h3 className="text-sm font-semibold">{t('Top dues')}</h3>
+            <Link to="/reports?tab=outstanding" className="text-xs font-semibold text-brand-700">{t('Report')}</Link>
           </div>
           {topDue.length ? (
             <div className="divide-y divide-slate-100">
@@ -110,7 +114,7 @@ export default function Dashboard() {
               ))}
             </div>
           ) : (
-            <div className="p-8 text-center text-sm text-slate-500">No pending dues 🎉</div>
+            <div className="p-8 text-center text-sm text-slate-500">{t('No pending dues 🎉')}</div>
           )}
         </div>
       </div>

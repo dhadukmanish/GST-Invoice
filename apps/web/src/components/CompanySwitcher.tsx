@@ -6,6 +6,7 @@ import { STATES, roleName, stateFromGstin } from '@gst/shared';
 import { api, queryClient } from '@/lib/api';
 import { useAuth, toast, type Session } from '@/lib/store';
 import { Field, Modal, Spinner } from '@/components/ui';
+import { useT } from '@/lib/i18n';
 
 interface Firm { id: string; name: string; gstin: string; city: string; role: string; isMain: boolean; active: boolean }
 
@@ -17,6 +18,7 @@ export function CompanySwitcher() {
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const tr = useT();
   const t = session?.tenant ?? null;
   const enabled = !!t && ((t.firms ?? 1) > 1 || (t.maxCompanies ?? 1) > 1);
   const list = useQuery({ queryKey: ['companies'], queryFn: () => api.get<{ companies: Firm[]; used: number; max: number }>('/api/companies'), enabled });
@@ -47,7 +49,7 @@ export function CompanySwitcher() {
         <button
           className="flex max-w-[220px] items-center gap-2 rounded-md bg-white/70 px-2.5 py-1.5 text-sm font-semibold text-slate-800 shadow-fluent hover:bg-white"
           onClick={() => setOpen(!open)}
-          title="Switch firm"
+          title={tr('Switch firm')}
         >
           <Building2 className="h-4 w-4 shrink-0 text-brand-600" />
           <span className="truncate">{t!.businessName}</span>
@@ -57,7 +59,7 @@ export function CompanySwitcher() {
           <>
             <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
             <div className="absolute right-0 z-40 mt-1 w-72 rounded-lg bg-white py-1 shadow-fluent28 sm:left-0 sm:right-auto">
-              <div className="px-3 pb-1 pt-2 text-[11px] font-semibold text-slate-500">Your firms {d && `(${d.used} of ${d.max})`}</div>
+              <div className="px-3 pb-1 pt-2 text-[11px] font-semibold text-slate-500">{tr('Your firms')} {d && `(${d.used} of ${d.max})`}</div>
               {list.isLoading && <div className="px-3 py-3 text-sm text-slate-500"><Spinner /> Loading…</div>}
               {d?.companies.map((c) => (
                 <button key={c.id} className="flex w-full items-center gap-2.5 px-3 py-2 text-left hover:bg-slate-50" onClick={() => switchTo(c.id)}>
@@ -75,7 +77,7 @@ export function CompanySwitcher() {
                 <div className="mt-1 border-t border-line pt-1">
                   {canAdd ? (
                     <button className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-semibold text-brand-700 hover:bg-brand-50" onClick={() => { setOpen(false); setAdding(true); }}>
-                      <Plus className="h-4 w-4" /> Add another firm
+                      <Plus className="h-4 w-4" /> {tr('Add another firm')}
                     </button>
                   ) : (
                     <div className="px-3 py-2 text-xs text-slate-500">Your plan allows {d.max} firm{d.max === 1 ? '' : 's'}. Contact support to add more.</div>

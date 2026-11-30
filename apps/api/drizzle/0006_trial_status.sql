@@ -1,0 +1,1 @@
+ALTER TABLE "tenants" ADD COLUMN "subscription" text DEFAULT 'paid' NOT NULL;

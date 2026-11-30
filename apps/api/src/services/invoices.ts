@@ -44,7 +44,7 @@ export async function previewNextNo(tenantId: string, invoiceDate: string) {
   return formatInvoiceNo(s.prefix, seq, s.padding, invoiceDate);
 }
 
-async function companyState(tenantId: string) {
+export async function companyState(tenantId: string) {
   const c = await getSetting<{ stateCode?: string }>(tenantId, 'company');
   return c.stateCode ?? '';
 }

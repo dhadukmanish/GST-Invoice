@@ -2,14 +2,14 @@ import type { FastifyInstance } from 'fastify';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { and, desc, eq, ilike, inArray, isNull, or, sql as dsql } from 'drizzle-orm';
-import { addMonths, createTenantSchema, daysBetween, fillTemplate, tenantSchema, todayIST, userSchema } from '@gst/shared';
+import { addMonths, createTenantSchema, platformDefaultsSchema, daysBetween, fillTemplate, tenantSchema, todayIST, userSchema } from '@gst/shared';
 import { db, schema } from '../db/client';
 import { badRequest, notFound } from '../lib/errors';
 import { parse } from '../lib/validate';
 import { env } from '../lib/env';
 import { genPassword, like, logActivity } from '../lib/util';
 import { createTenant } from '../services/tenants';
-import { getPlatform, setPlatform } from '../services/platform';
+import { getPlatform, getPlatformDefaults, setPlatform } from '../services/platform';
 import { encryptSecret, decryptSecret, maskToken } from '../services/crypto';
 import { DEFAULT_API_URL, connectionInfo, enqueue, listMessages, senderFor, sendNow } from '../services/whatsapp';
 import { getSetting } from '../services/settings';
@@ -23,20 +23,21 @@ export default async function adminRoutes(app: FastifyInstance) {
 
   app.get('/api/admin/stats', pre, async () => {
     const today = todayIST();
-    const [r] = await db.execute<{ total: number; active: number; expired: number; expiring: number; suspended: number; requests: number; invoices: number }>(dsql`
+    const [r] = await db.execute<{ total: number; active: number; expired: number; expiring: number; suspended: number; trial: number; requests: number; invoices: number }>(dsql`
       SELECT
-        (SELECT count(*)::int FROM tenants) total,
-        (SELECT count(*)::int FROM tenants WHERE status='active' AND valid_until >= ${today}) active,
-        (SELECT count(*)::int FROM tenants WHERE valid_until < ${today}) expired,
-        (SELECT count(*)::int FROM tenants WHERE status='active' AND valid_until >= ${today} AND valid_until <= (${today}::date + 15)) expiring,
-        (SELECT count(*)::int FROM tenants WHERE status='suspended') suspended,
+        (SELECT count(*)::int FROM tenants WHERE parent_id IS NULL) total,
+        (SELECT count(*)::int FROM tenants WHERE parent_id IS NULL AND status='active' AND valid_until >= ${today}) active,
+        (SELECT count(*)::int FROM tenants WHERE parent_id IS NULL AND valid_until < ${today}) expired,
+        (SELECT count(*)::int FROM tenants WHERE parent_id IS NULL AND status='active' AND valid_until >= ${today} AND valid_until <= (${today}::date + 15)) expiring,
+        (SELECT count(*)::int FROM tenants WHERE parent_id IS NULL AND status='suspended') suspended,
+        (SELECT count(*)::int FROM tenants WHERE parent_id IS NULL AND subscription='trial' AND status='active' AND valid_until >= ${today}) trial,
         (SELECT count(*)::int FROM access_requests WHERE status='new') requests,
         (SELECT count(*)::int FROM invoices WHERE created_at > now() - interval '30 days') invoices`);
     return r;
   });
 
   app.get('/api/admin/tenants', pre, async (req) => {
-    const q = z.object({ q: z.string().optional(), filter: z.enum(['all', 'active', 'expiring', 'expired', 'suspended']).default('all') }).parse(req.query);
+    const q = z.object({ q: z.string().optional(), filter: z.enum(['all', 'active', 'expiring', 'expired', 'suspended', 'trial']).default('all') }).parse(req.query);
     const today = todayIST();
     const conds: (ReturnType<typeof isNull> | undefined)[] = [isNull(schema.tenants.parentId)];
     if (q.q) conds.push(or(ilike(schema.tenants.businessName, like(q.q)), ilike(schema.tenants.phone, like(q.q)), ilike(schema.tenants.contactName, like(q.q))));
@@ -44,6 +45,7 @@ export default async function adminRoutes(app: FastifyInstance) {
     if (q.filter === 'expiring') conds.push(dsql`${schema.tenants.status}='active' AND ${schema.tenants.validUntil} >= ${today} AND ${schema.tenants.validUntil} <= (${today}::date + 15)`);
     if (q.filter === 'expired') conds.push(dsql`${schema.tenants.validUntil} < ${today}`);
     if (q.filter === 'suspended') conds.push(eq(schema.tenants.status, 'suspended'));
+    if (q.filter === 'trial') conds.push(eq(schema.tenants.subscription, 'trial'));
     const rows = await db
       .select({
         t: schema.tenants,
@@ -96,7 +98,7 @@ export default async function adminRoutes(app: FastifyInstance) {
     const [t] = await db.update(schema.tenants).set({ ...rest, updatedAt: new Date() }).where(eq(schema.tenants.id, id)).returning();
     if (!t) throw notFound();
     // Other firms of the group follow the main account's plan, validity and limits.
-    await db.update(schema.tenants).set({ plan: t.plan, validUntil: t.validUntil, maxUsers: t.maxUsers, whatsappAllowed: t.whatsappAllowed, updatedAt: new Date() }).where(eq(schema.tenants.parentId, id));
+    await db.update(schema.tenants).set({ plan: t.plan, subscription: t.subscription, validUntil: t.validUntil, maxUsers: t.maxUsers, whatsappAllowed: t.whatsappAllowed, updatedAt: new Date() }).where(eq(schema.tenants.parentId, id));
     await logActivity(id, req.auth.id, 'tenant.update', `valid till ${t.validUntil}`);
     return t;
   });
@@ -249,6 +251,7 @@ export default async function adminRoutes(app: FastifyInstance) {
     const tok = decryptSecret(wa.tokenEnc as string);
     return {
       branding: { appName: 'GST Invoice', supportPhone: '', supportEmail: '', tagline: '', credentialsMessage: DEFAULT_CRED_MSG, defaultValidityDays: 30, defaultMaxUsers: 2, ...branding },
+      defaults: await getPlatformDefaults(),
       whatsapp: { enabled: Boolean(wa.enabled), apiUrl: (wa.apiUrl as string) || DEFAULT_API_URL, device: (wa.device as string) ?? '', shareWithClients: Boolean(wa.shareWithClients), hasToken: Boolean(tok), tokenHint: tok ? maskToken(tok) : null },
     };
   });
@@ -266,6 +269,11 @@ export default async function adminRoutes(app: FastifyInstance) {
       req.body,
     );
     await setPlatform('branding', body);
+    return body;
+  });
+  app.put('/api/admin/platform/defaults', pre, async (req) => {
+    const body = parse(platformDefaultsSchema, req.body);
+    await setPlatform('defaults', body);
     return body;
   });
   app.put('/api/admin/platform/whatsapp', pre, async (req) => {

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Copy, Plus, Save, Star, Trash2 } from 'lucide-react';
-import { COLOR_THEMES, FONTS, PRESETS, SAMPLE_PRINT, renderInvoiceHtml, resolveTemplate, type PresetKey, type TemplateConfig } from '@gst/shared';
+import { COLOR_THEMES, FONTS, LANGUAGES, PRESETS, SAMPLE_PRINT, renderInvoiceHtml, resolveTemplate, type PresetKey, type TemplateConfig } from '@gst/shared';
 import { api, useSave } from '@/lib/api';
 import { useCompany } from '@/lib/hooks';
 import { InvoicePreview } from '@/components/InvoicePreview';
@@ -143,6 +143,11 @@ function Editor({ tpl, sample, onBack, onSave, saving }: { tpl: { id?: string; n
               <Field label="Paper">
                 <select className="input" value={cfg.pageSize} onChange={(e) => set('pageSize', e.target.value as TemplateConfig['pageSize'])}> 
                   {thermal ? <><option value="80mm">80 mm roll</option><option value="58mm">58 mm roll</option></> : <><option value="A4">A4</option><option value="A5">A5</option></>}
+                </select>
+              </Field>
+              <Field label="Print language" hint="Labels on invoice & challan">
+                <select className="input" value={cfg.printLang ?? 'en'} onChange={(e) => set('printLang', e.target.value as TemplateConfig['printLang'])}>
+                  {Object.entries(LANGUAGES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>
               </Field>
               <Field label="Header">

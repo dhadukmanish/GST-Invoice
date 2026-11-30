@@ -11,7 +11,7 @@ export const tenantState = (t: { status: string; daysLeft: number }) => (t.statu
 
 export default function Clients() {
   const nav = useNavigate();
-  const [filter, setFilter] = useState<'all' | 'active' | 'expiring' | 'expired' | 'suspended'>('all');
+  const [filter, setFilter] = useState<'all' | 'active' | 'expiring' | 'expired' | 'suspended' | 'trial'>('all');
   const [q, setQ] = useState('');
   const stats = useQuery({ queryKey: ['admin-stats'], queryFn: () => api.get<any>('/api/admin/stats') });
   const list = useQuery({ queryKey: ['admin-tenants', filter, q], queryFn: () => api.get<any[]>(`/api/admin/tenants${qs({ filter, q })}`) });
@@ -23,13 +23,13 @@ export default function Clients() {
       {s && (
         <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
           <Stat label="Total clients" value={s.total} />
-          <Stat label="Active" value={s.active} tone="green" />
+          <Stat label="Active" value={s.active} tone="green" sub={s.trial ? `${s.trial} on trial` : undefined} />
           <Stat label="Expiring ≤ 15 days" value={s.expiring} tone="amber" />
           <Stat label="Expired" value={s.expired} tone="red" />
           <Stat label="New requests" value={s.requests} sub={`${s.invoices} invoices in 30 days`} />
         </div>
       )}
-      <Tabs value={filter} onChange={setFilter} tabs={[{ value: 'all', label: 'All' }, { value: 'active', label: 'Active' }, { value: 'expiring', label: 'Expiring' }, { value: 'expired', label: 'Expired' }, { value: 'suspended', label: 'Suspended' }]} />
+      <Tabs value={filter} onChange={setFilter} tabs={[{ value: 'all', label: 'All' }, { value: 'active', label: 'Active' }, { value: 'expiring', label: 'Expiring' }, { value: 'trial', label: 'Trial' }, { value: 'expired', label: 'Expired' }, { value: 'suspended', label: 'Suspended' }]} />
       <SearchBox value={q} onChange={setQ} placeholder="Business, contact, mobile" className="mb-3 sm:w-80" />
       {list.isLoading ? (
         <Loading />
@@ -38,7 +38,7 @@ export default function Clients() {
           {(list.data ?? []).map((t) => (
             <button key={t.id} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50" onClick={() => nav(`/admin/clients/${t.id}`)}>
               <div className="min-w-0 flex-1">
-                <div className="truncate font-semibold">{t.businessName}</div>
+                <div className="flex items-center gap-1.5"><span className="truncate font-semibold">{t.businessName}</span>{t.subscription === 'trial' && <TrialBadge />}</div>
                 <div className="truncate text-xs text-slate-500">
                   {t.adminUsername} · {t.contactName || '—'} {t.phone && `· ${t.phone}`} · {t.users}/{t.maxUsers} users{t.maxCompanies > 1 ? ` · ${t.companies}/${t.maxCompanies} firms` : ''} · {t.invoices} invoices
                 </div>
@@ -57,6 +57,10 @@ export default function Clients() {
   );
 }
 
+export function TrialBadge() {
+  return <span className="shrink-0 rounded bg-[#FFF9F5] px-1.5 py-px text-[10.5px] font-semibold text-[#8A3707] ring-1 ring-[#FDCFB4]">Trial</span>;
+}
+
 export function CreateClient({ open, onClose, prefill }: { open: boolean; onClose: () => void; prefill?: any }) {
   const qc = useQueryClient();
   const platform = useQuery({ queryKey: ['platform'], queryFn: () => api.get<any>('/api/admin/platform'), enabled: open });
@@ -70,7 +74,7 @@ export function CreateClient({ open, onClose, prefill }: { open: boolean; onClos
     setCreds(null);
     const b = platform.data?.branding;
     const days = b?.defaultValidityDays ?? 30;
-    const base = { businessName: prefill?.businessName ?? '', contactName: prefill?.name ?? '', phone: prefill?.phone ?? '', email: prefill?.email ?? '', stateCode: '', gstin: '', plan: '', validUntil: addDays(todayIST(), days), maxUsers: b?.defaultMaxUsers ?? 2, maxCompanies: 1, whatsappAllowed: true, notes: prefill?.message ?? '', username: '', password: '', adminName: prefill?.name ?? '', requestId: prefill?.id };
+    const base = { businessName: prefill?.businessName ?? '', contactName: prefill?.name ?? '', phone: prefill?.phone ?? '', email: prefill?.email ?? '', stateCode: '', gstin: '', plan: '', validUntil: addDays(todayIST(), days), maxUsers: b?.defaultMaxUsers ?? 2, maxCompanies: 1, subscription: 'paid', whatsappAllowed: true, notes: prefill?.message ?? '', username: '', password: '', adminName: prefill?.name ?? '', requestId: prefill?.id };
     setF(base);
     genPass().then((p) => setF((x: any) => ({ ...x, password: p }))).catch(() => undefined);
   }, [open, prefill, platform.data]);
@@ -112,6 +116,13 @@ export function CreateClient({ open, onClose, prefill }: { open: boolean; onClos
         </Field>
         <Field label="Email"><input className="input" value={f.email ?? ''} onChange={(e) => set('email', e.target.value)} /></Field>
         <Field label="Plan / price note"><input className="input" placeholder="e.g. Yearly ₹999" value={f.plan ?? ''} onChange={(e) => set('plan', e.target.value)} /></Field>
+        <div className="flex items-end sm:col-span-2">
+          <Switch
+            checked={f.subscription === 'trial'}
+            onChange={(v) => setF((p: any) => ({ ...p, subscription: v ? 'trial' : 'paid', validUntil: addDays(todayIST(), v ? (platform.data?.defaults?.trialDays ?? 7) : (platform.data?.branding?.defaultValidityDays ?? 30)) }))}
+            label={`Free trial (${platform.data?.defaults?.trialDays ?? 7} days) — client sees a trial banner until you mark it paid`}
+          />
+        </div>
         <div className="rounded-xl bg-brand-50 p-3 sm:col-span-2">
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Login username" required><input className="input" autoCapitalize="none" value={f.username ?? ''} onChange={(e) => set('username', e.target.value.toLowerCase().replace(/\s/g, ''))} placeholder="e.g. shreetrading" /></Field>

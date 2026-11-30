@@ -6,3 +6,4 @@ export * from './schemas';
 export * from './hsn';
 export * from './challan';
 export * from './roles';
+export * from './print-i18n';

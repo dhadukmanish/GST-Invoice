@@ -21,6 +21,8 @@ export const tenants = pgTable('tenants', {
   phone: text('phone').notNull().default(''),
   email: text('email').notNull().default(''),
   plan: text('plan').notNull().default(''),
+  /** trial | paid — shown to super admin and as a banner to trial clients. */
+  subscription: text('subscription').notNull().default('paid'),
   validFrom: date('valid_from').notNull().default(sql`CURRENT_DATE`),
   validUntil: date('valid_until').notNull(),
   status: text('status').notNull().default('active'), // active | suspended
@@ -47,6 +49,8 @@ export const users = pgTable(
     isActive: boolean('is_active').notNull().default(true),
     tokenVersion: integer('token_version').notNull().default(0),
     lastTenantId: uuid('last_tenant_id'),
+    /** UI language: en | gu | hi */
+    language: text('language').notNull().default('en'),
     lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
     createdAt: createdAt(),
   },

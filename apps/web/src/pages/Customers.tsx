@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Download, MessageCircle, Pencil, Phone, Plus, Users } from 'lucide-react';
 import { fmtDate, money as fmtMoney, stateName, waNumber } from '@gst/shared';
@@ -13,7 +13,11 @@ export default function Customers() {
   const [all, setAll] = useState(false);
   const list = useCustomers(all);
   const [q, setQ] = useState('');
+  const [sp] = useSearchParams();
   const [edit, setEdit] = useState<{ open: boolean; c?: Customer | null }>({ open: false });
+  useEffect(() => {
+    if (sp.get('new') === '1') setEdit({ open: true, c: null });
+  }, [sp]);
   const nav = useNavigate();
   const allow = useCan();
   const money = allow('money');

@@ -9,6 +9,7 @@ import {
   IndianRupee,
   Inbox,
   KeyRound,
+  Languages,
   LayoutTemplate,
   LogOut,
   Menu,
@@ -24,17 +25,19 @@ import {
   Handshake,
   X,
 } from 'lucide-react';
-import { fmtDate } from '@gst/shared';
+import { LANGUAGES, fmtDate, type Lang } from '@gst/shared';
 import { useAuth } from '@/lib/store';
-import { queryClient } from '@/lib/api';
+import { api, queryClient } from '@/lib/api';
 import { CompanySwitcher } from './CompanySwitcher';
+import { QuickSearch } from './QuickSearch';
 import { challanTypes, useCan, useFeatures } from '@/lib/hooks';
 import { roleName, type Permission } from '@gst/shared';
 import { cx } from './ui';
+import { useT } from '@/lib/i18n';
 
-type NavItem = { to: string; label: string; icon: ReactNode; adminOnly?: boolean; end?: boolean; feature?: 'IN' | 'OUT' | 'brokers'; perm?: Permission | Permission[] };
+export type NavItem = { to: string; label: string; icon: ReactNode; adminOnly?: boolean; end?: boolean; feature?: 'IN' | 'OUT' | 'brokers'; perm?: Permission | Permission[] };
 
-const TENANT_NAV: { section: string; items: NavItem[] }[] = [
+export const TENANT_NAV: { section: string; items: NavItem[] }[] = [
   {
     section: 'Main',
     items: [
@@ -82,15 +85,22 @@ const ADMIN_NAV: { section: string; items: NavItem[] }[] = [
   },
 ];
 
-function Sidebar({ nav, onNavigate, appName, sub }: { nav: typeof TENANT_NAV; onNavigate?: () => void; appName: string; sub: string }) {
+/** Menu sections with only the items this user's role and the firm's features allow. */
+export function useVisibleNav(nav: typeof TENANT_NAV) {
   const role = useAuth((s) => s.session?.user.role);
   const tenant = useAuth((s) => s.session?.user.tenantId);
   const f = useFeatures();
   const ct = challanTypes(f.data);
-  const loc = useLocation();
   const allow = useCan();
   const permOk = (i: NavItem) => !i.perm || (Array.isArray(i.perm) ? i.perm : [i.perm]).some((p) => allow(p));
   const on = (i: NavItem) => permOk(i) && (!i.feature || (tenant && (i.feature === 'brokers' ? !!f.data?.brokers : ct[i.feature])));
+  return nav.map((g) => ({ ...g, items: g.items.filter((i) => (!i.adminOnly || role === 'admin') && on(i)) })).filter((g) => g.items.length);
+}
+
+function Sidebar({ nav, onNavigate, appName, sub }: { nav: typeof TENANT_NAV; onNavigate?: () => void; appName: string; sub: string }) {
+  const loc = useLocation();
+  const t = useT();
+  const groups = useVisibleNav(nav);
   return (
     <div className="flex h-full flex-col bg-slate-200 text-slate-700">
       <div className="flex items-center gap-2.5 px-4 pb-3 pt-4">
@@ -101,12 +111,10 @@ function Sidebar({ nav, onNavigate, appName, sub }: { nav: typeof TENANT_NAV; on
         </div>
       </div>
       <nav className="flex-1 overflow-y-auto px-3 pb-6">
-        {nav.map((g) => {
-          const items = g.items.filter((i) => (!i.adminOnly || role === 'admin') && on(i));
-          if (!items.length) return null;
+        {groups.map(({ section, items }) => {
           return (
-            <div key={g.section}>
-              <div className="mx-3 mb-1 mt-4 text-[11px] font-semibold text-slate-500">{g.section}</div>
+            <div key={section}>
+              <div className="mx-3 mb-1 mt-4 text-[11px] font-semibold text-slate-500">{t(section)}</div>
               {items.map((i) => (
                 <NavLink key={i.to} to={i.to} end={i.end} onClick={onNavigate} className={({ isActive }) =>
                     cx(
@@ -117,7 +125,7 @@ function Sidebar({ nav, onNavigate, appName, sub }: { nav: typeof TENANT_NAV; on
                     )
                   }>
                   {i.icon}
-                  {i.label}
+                  {t(i.label)}
                 </NavLink>
               ))}
             </div>
@@ -130,6 +138,13 @@ function Sidebar({ nav, onNavigate, appName, sub }: { nav: typeof TENANT_NAV; on
 
 function UserMenu() {
   const session = useAuth((s) => s.session);
+  const setSession = useAuth((s) => s.setSession);
+  const t = useT();
+  const setLang = async (language: Lang) => {
+    if (!session) return;
+    setSession({ ...session, user: { ...session.user, language } });
+    await api.put('/api/auth/language', { language }).catch(() => undefined);
+  };
   const logout = useAuth((s) => s.logout);
   const nav = useNavigate();
   const [open, setOpen] = useState(false);
@@ -146,14 +161,30 @@ function UserMenu() {
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
           <div className="absolute right-0 z-40 mt-1 w-56 rounded-lg bg-white py-1 shadow-fluent28">
             <div className="border-b border-line px-3 py-2 text-xs text-slate-500">
-              Signed in as <b className="text-slate-700">{session.user.username}</b>
+              {t('Signed in as')} <b className="text-slate-700">{session.user.username}</b>
               <div>{roleName(session.user.role)}</div>
             </div>
+            {session.user.role !== 'superadmin' && (
+              <div className="border-b border-line px-3 py-2">
+                <div className="mb-1.5 flex items-center gap-1.5 text-xs text-slate-500"><Languages className="h-3.5 w-3.5" /> {t('Language')}</div>
+                <div className="grid grid-cols-3 gap-1">
+                  {(Object.keys(LANGUAGES) as Lang[]).map((l) => (
+                    <button
+                      key={l}
+                      className={cx('rounded px-1 py-1 text-xs font-semibold', (session.user.language ?? 'en') === l ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200')}
+                      onClick={() => setLang(l)}
+                    >
+                      {LANGUAGES[l]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <button className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50" onClick={() => { setOpen(false); nav(session.user.role === 'superadmin' ? '/admin/account' : '/account'); }}>
-              <KeyRound className="h-4 w-4" /> Change password
+              <KeyRound className="h-4 w-4" /> {t('Change password')}
             </button>
             <button className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50" onClick={() => { logout(); queryClient.clear(); nav('/login'); }}>
-              <LogOut className="h-4 w-4" /> Sign out
+              <LogOut className="h-4 w-4" /> {t('Sign out')}
             </button>
           </div>
         </>
@@ -199,7 +230,8 @@ export function AppLayout({ admin }: { admin?: boolean }) {
   useEffect(() => setDrawer(false), [loc.pathname]);
   const appName = String(session?.branding?.appName || 'GST Invoice');
   const sub = admin ? 'Super Admin' : session?.tenant?.businessName ?? '';
-  const title = TITLES.find(([re]) => re.test(loc.pathname))?.[1] ?? '';
+  const tr = useT();
+  const title = tr(TITLES.find(([re]) => re.test(loc.pathname))?.[1] ?? '');
   const t = session?.tenant;
   const navDef = admin ? ADMIN_NAV : TENANT_NAV;
   const allow = useCan();
@@ -239,9 +271,15 @@ export function AppLayout({ admin }: { admin?: boolean }) {
             </button>
           </div>
         )}
+        {t && t.subscription === 'trial' && t.daysLeft > 7 && (
+          <div className="bg-brand-50 px-4 py-2 text-center text-xs font-medium text-brand-800">
+            Free trial — {t.daysLeft} day{t.daysLeft === 1 ? '' : 's'} left (till {fmtDate(t.validUntil, true)}). To continue after the trial
+            {session?.branding?.supportPhone ? `, call ${String(session.branding.supportPhone)}` : ', contact support'}.
+          </div>
+        )}
         {t && t.daysLeft <= 7 && (
           <div className={cx('px-4 py-2 text-center text-xs font-medium', t.daysLeft <= 2 ? 'bg-red-600 text-white' : 'bg-amber-100 text-amber-900')}>
-            Your subscription {t.daysLeft < 0 ? 'has expired' : `ends on ${fmtDate(t.validUntil, true)} (${t.daysLeft} day${t.daysLeft === 1 ? '' : 's'} left)`}. Please renew
+            {t.subscription === 'trial' ? 'Your free trial' : 'Your subscription'} {t.daysLeft < 0 ? 'has expired' : `ends on ${fmtDate(t.validUntil, true)} (${t.daysLeft} day${t.daysLeft === 1 ? '' : 's'} left)`}. Please renew
             {session?.branding?.supportPhone ? ` — call ${String(session.branding.supportPhone)}` : ''}.
           </div>
         )}
@@ -256,10 +294,11 @@ export function AppLayout({ admin }: { admin?: boolean }) {
             </div>
           </div>
           <div className="flex min-w-0 items-center gap-2">
+            {!admin && <QuickSearch />}
             {!admin && <CompanySwitcher />}
             {!admin && canBill && (
               <NavLink to="/invoices/new" className="btn-primary hidden sm:inline-flex">
-                <Plus className="h-4 w-4" /> New Invoice
+                <Plus className="h-4 w-4" /> {tr('New Invoice')}
               </NavLink>
             )}
             <UserMenu />
@@ -279,6 +318,7 @@ export function AppLayout({ admin }: { admin?: boolean }) {
 
 function BottomNav({ canBill, dispatch }: { canBill: boolean; dispatch: boolean }) {
   const loc = useLocation();
+  const t = useT();
   const item = (to: string, label: string, icon: ReactNode, end?: boolean) => (
     <NavLink
       to={to}
@@ -288,7 +328,7 @@ function BottomNav({ canBill, dispatch }: { canBill: boolean; dispatch: boolean 
       }
     >
       {icon}
-      {label}
+      {t(label)}
     </NavLink>
   );
   const fab = (to: string) => (
@@ -296,7 +336,7 @@ function BottomNav({ canBill, dispatch }: { canBill: boolean; dispatch: boolean 
       <span className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-600 text-white shadow-fluent8 ring-4 ring-slate-100">
         <Plus className="h-6 w-6" />
       </span>
-      New
+      {t('New')}
     </NavLink>
   );
   return (

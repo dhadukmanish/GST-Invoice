@@ -13,6 +13,7 @@ import settingsRoutes from './routes/settings';
 import reportRoutes from './routes/reports';
 import jobworkRoutes from './routes/jobwork';
 import companyRoutes from './routes/companies';
+import toolRoutes from './routes/tools';
 import { startWhatsappWorker } from './services/whatsapp';
 
 export async function buildApp() {
@@ -30,6 +31,7 @@ export async function buildApp() {
   await app.register(reportRoutes);
   await app.register(jobworkRoutes);
   await app.register(companyRoutes);
+  await app.register(toolRoutes);
   return app;
 }
 

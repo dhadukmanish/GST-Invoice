@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import bcrypt from 'bcryptjs';
 import { eq, sql as dsql } from 'drizzle-orm';
-import { accessRequestSchema, changePasswordSchema, daysBetween, loginSchema, todayIST } from '@gst/shared';
+import { accessRequestSchema, changePasswordSchema, daysBetween, langSchema, loginSchema, todayIST } from '@gst/shared';
 import { db, schema } from '../db/client';
 import { HttpError, badRequest, forbidden, unauthorized } from '../lib/errors';
 import { z } from 'zod';
@@ -39,6 +39,7 @@ export async function sessionPayload(userId: string, activeTenantId?: string | n
       validUntil: t.validUntil,
       daysLeft: daysBetween(todayIST(), t.validUntil),
       plan: t.plan,
+      subscription: t.subscription,
       maxUsers: t.maxUsers,
       stateCode: company.stateCode ?? '',
       hasLogo: Boolean(company.logo),
@@ -46,7 +47,7 @@ export async function sessionPayload(userId: string, activeTenantId?: string | n
     };
   }
   const branding = await getPlatform('branding');
-  return { user: { id: u.id, name: u.name, username: u.username, role: access.role, tenantId: access.tenantId, homeTenantId: u.tenantId }, tenant, branding };
+  return { user: { id: u.id, name: u.name, username: u.username, role: access.role, tenantId: access.tenantId, homeTenantId: u.tenantId, language: u.language }, tenant, branding };
 }
 
 export default async function authRoutes(app: FastifyInstance) {
@@ -75,6 +76,12 @@ export default async function authRoutes(app: FastifyInstance) {
   });
 
   app.get('/api/auth/me', { preHandler: [app.authenticate] }, async (req) => ({ ...(await sessionPayload(req.auth.id, req.auth.tenantId)), impersonating: Boolean(req.auth.impersonatedBy) }));
+
+  app.put('/api/auth/language', { preHandler: [app.authenticate] }, async (req) => {
+    const { language } = parse(z.object({ language: langSchema }), req.body);
+    await db.update(schema.users).set({ language }).where(eq(schema.users.id, req.auth.id));
+    return { language };
+  });
 
   /** Multi-company: open another firm without signing out. */
   app.post('/api/auth/switch', { preHandler: [app.authenticate] }, async (req) => {

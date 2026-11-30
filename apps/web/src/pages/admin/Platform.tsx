@@ -3,12 +3,15 @@ import { useQuery } from '@tanstack/react-query';
 import { RefreshCw, Save, Send } from 'lucide-react';
 import { api, errText, useSave } from '@/lib/api';
 import { toast } from '@/lib/store';
+import { GST_RATES, LANGUAGES, PRESETS } from '@gst/shared';
 import { Badge, Field, Loading, PageHeader, Spinner, Switch } from '@/components/ui';
 
 export default function Platform() {
   const q = useQuery({ queryKey: ['platform'], queryFn: () => api.get<any>('/api/admin/platform') });
   const [b, setB] = useState<any>(null);
   const [w, setW] = useState<any>(null);
+  const [d, setD] = useState<any>(null);
+  const saveD = useSave({ invalidate: ['platform'], success: 'Defaults saved' });
   const [token, setToken] = useState('');
   const [testTo, setTestTo] = useState('');
   const [busy, setBusy] = useState(false);
@@ -20,9 +23,10 @@ export default function Platform() {
     if (q.data) {
       setB(q.data.branding);
       setW(q.data.whatsapp);
+      setD(q.data.defaults);
     }
   }, [q.data]);
-  if (!b || !w) return <Loading />;
+  if (!b || !w || !d) return <Loading />;
   return (
     <div className="max-w-3xl space-y-4">
       <PageHeader title="Platform settings" />
@@ -36,6 +40,30 @@ export default function Platform() {
           <Field label="Default validity for new clients (days)"><input className="input" type="number" value={b.defaultValidityDays} onChange={(e) => setB({ ...b, defaultValidityDays: Number(e.target.value) })} /></Field>
           <Field label="Default max users"><input className="input" type="number" value={b.defaultMaxUsers} onChange={(e) => setB({ ...b, defaultMaxUsers: Number(e.target.value) })} /></Field>
           <Field label="Login-details WhatsApp message" hint="{name} {app} {url} {username} {password} {valid_until} {support}" className="sm:col-span-2"><textarea className="input font-mono text-[13px]" rows={7} value={b.credentialsMessage} onChange={(e) => setB({ ...b, credentialsMessage: e.target.value })} /></Field>
+        </div>
+      </div>
+
+      <div className="card space-y-3 p-4">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold">New client defaults (GST &amp; invoice)</h3>
+            <p className="text-xs text-slate-500">Applied when you create a client or a client adds a firm. Existing clients are not changed.</p>
+          </div>
+          <button className="btn-primary btn-sm" disabled={saveD.isPending} onClick={() => saveD.mutate({ method: 'put', url: '/api/admin/platform/defaults', body: d })}><Save className="h-4 w-4" /> Save</button>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="Default GST rate"><select className="input" value={d.defaultGstRate} onChange={(e) => setD({ ...d, defaultGstRate: Number(e.target.value) })}>{GST_RATES.map((r) => <option key={r} value={r}>{r}%</option>)}</select></Field>
+          <Field label="HSN digits" hint="4 up to ₹5 Cr turnover, else 6"><select className="input" value={d.hsnDigits} onChange={(e) => setD({ ...d, hsnDigits: Number(e.target.value) })}><option value={4}>4 digits</option><option value={6}>6 digits</option></select></Field>
+          <Field label="Payment due (days)"><input className="input" type="number" min={0} value={d.dueDays} onChange={(e) => setD({ ...d, dueDays: Number(e.target.value) })} /></Field>
+          <Field label="Invoice no. prefix" hint="{FY} = 2026-27"><input className="input" value={d.prefix} onChange={(e) => setD({ ...d, prefix: e.target.value })} /></Field>
+          <Field label="Invoice template"><select className="input" value={d.template} onChange={(e) => setD({ ...d, template: e.target.value })}>{Object.entries(PRESETS).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}</select></Field>
+          <Field label="App language"><select className="input" value={d.language} onChange={(e) => setD({ ...d, language: e.target.value })}>{Object.entries(LANGUAGES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+          <Field label="Trial length (days)"><input className="input" type="number" min={1} max={90} value={d.trialDays} onChange={(e) => setD({ ...d, trialDays: Number(e.target.value) })} /></Field>
+          <div className="flex flex-col justify-end gap-2 sm:col-span-2">
+            <Switch checked={d.priceIncludesTax} onChange={(v) => setD({ ...d, priceIncludesTax: v })} label="Rates include GST" />
+            <Switch checked={d.roundOff} onChange={(v) => setD({ ...d, roundOff: v })} label="Round off invoice total" />
+          </div>
+          <Field label="Terms &amp; conditions" className="sm:col-span-3"><textarea className="input" rows={2} value={d.terms} onChange={(e) => setD({ ...d, terms: e.target.value })} /></Field>
         </div>
       </div>
 

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Package, Pencil, Plus, Trash2 } from 'lucide-react';
 import { money as fmtMoney } from '@gst/shared';
 import { useSave } from '@/lib/api';
@@ -14,7 +15,11 @@ export default function Items() {
   const allow = useCan();
   const canEdit = allow('bill');
   const money = allow('money');
+  const [sp] = useSearchParams();
   const [edit, setEdit] = useState<{ open: boolean; i?: Item | null }>({ open: false });
+  useEffect(() => {
+    if (sp.get('new') === '1') setEdit({ open: true, i: null });
+  }, [sp]);
   const [del, setDel] = useState<Item | null>(null);
   const remove = useSave({ invalidate: ['items'], success: 'Item deleted', onSuccess: () => setDel(null) });
   const rows = (list.data ?? []).filter((i) => !q || `${i.name} ${i.hsn}`.toLowerCase().includes(q.toLowerCase()));

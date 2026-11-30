@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Bell, CalendarPlus, KeyRound, LogIn, Pause, Play, Plus, Save, Trash2 } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, Bell, CalendarPlus, KeyRound, LogIn, Pause, Play, Plus, Save, Trash2 } from 'lucide-react';
 import { ROLES, fmtDate, money, roleName, stateName, todayIST } from '@gst/shared';
 import { api, errText, queryClient, useSave } from '@/lib/api';
 import { toast, useAuth } from '@/lib/store';
 import { Badge, Confirm, Field, Loading, Modal, Spinner, Switch } from '@/components/ui';
-import { CredentialsModal, tenantState } from './Clients';
+import { CredentialsModal, TrialBadge, tenantState } from './Clients';
 
 export default function ClientDetail() {
   const { id } = useParams();
@@ -22,7 +22,7 @@ export default function ClientDetail() {
   const save = useSave({ invalidate: inval, success: 'Saved' });
   const act = useSave({ invalidate: inval });
   useEffect(() => {
-    if (q.data) setF({ businessName: q.data.businessName, contactName: q.data.contactName, phone: q.data.phone, email: q.data.email, plan: q.data.plan, validUntil: q.data.validUntil, maxUsers: q.data.maxUsers, maxCompanies: q.data.maxCompanies, whatsappAllowed: q.data.whatsappAllowed, notes: q.data.notes, stateCode: '', gstin: '' });
+    if (q.data) setF({ businessName: q.data.businessName, contactName: q.data.contactName, phone: q.data.phone, email: q.data.email, plan: q.data.plan, validUntil: q.data.validUntil, maxUsers: q.data.maxUsers, maxCompanies: q.data.maxCompanies, subscription: q.data.subscription, whatsappAllowed: q.data.whatsappAllowed, notes: q.data.notes, stateCode: '', gstin: '' });
   }, [q.data]);
   if (q.isLoading || !f) return <Loading />;
   const t = q.data;
@@ -56,11 +56,14 @@ export default function ClientDetail() {
       <button className="btn-ghost -ml-2" onClick={() => nav('/admin')}><ArrowLeft className="h-4 w-4" /> Clients</button>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2"><h1 className="text-xl font-bold">{t.businessName}</h1><Badge status={state} /></div>
+          <div className="flex items-center gap-2"><h1 className="text-xl font-bold">{t.businessName}</h1><Badge status={state} />{t.subscription === 'trial' && <TrialBadge />}</div>
           <div className="text-sm text-slate-500">Valid till <b>{fmtDate(t.validUntil, true)}</b> ({t.daysLeft} days) · since {fmtDate(t.validFrom, true)}</div>
           <div className="text-xs text-slate-500">{[t.company?.gstin || 'No GSTIN', stateName(t.company?.stateCode)].filter(Boolean).join(' · ')} · {t.usage.invoices} invoices · {t.usage.customers} customers · sales {money(t.usage.sales)}</div>
         </div>
         <div className="flex flex-wrap gap-2">
+          {t.subscription === 'trial' && f && (
+            <button className="btn-primary" onClick={() => act.mutate({ method: 'put', url: `/api/admin/tenants/${id}`, body: { ...f, subscription: 'paid' } }, { onSuccess: () => toast.success('Marked as paid') })}><BadgeCheck className="h-4 w-4" /> Mark as paid</button>
+          )}
           <button className="btn-secondary" onClick={impersonate}><LogIn className="h-4 w-4" /> Login as client</button>
           <button className="btn-secondary" onClick={remind}><Bell className="h-4 w-4" /> Renewal reminder</button>
           {t.status === 'active' ? (
@@ -96,6 +99,7 @@ export default function ClientDetail() {
             <Field label="Plan"><input className="input" value={f.plan} onChange={(e) => setF({ ...f, plan: e.target.value })} /></Field>
             <Field label="Valid till"><input className="input" type="date" value={f.validUntil} onChange={(e) => setF({ ...f, validUntil: e.target.value })} /></Field>
             <Field label="Max users"><input className="input" type="number" min={1} value={f.maxUsers} onChange={(e) => setF({ ...f, maxUsers: Number(e.target.value) })} /></Field>
+            <Field label="Subscription"><select className="input" value={f.subscription} onChange={(e) => setF({ ...f, subscription: e.target.value })}><option value="paid">Paid</option><option value="trial">Trial</option></select></Field>
             <Field label="Max firms" hint="Multi-company: client can add this many firms (incl. main)"><input className="input" type="number" min={1} max={50} value={f.maxCompanies} onChange={(e) => setF({ ...f, maxCompanies: Number(e.target.value) })} /></Field>
             <div className="sm:col-span-2"><Switch checked={f.whatsappAllowed} onChange={(v) => setF({ ...f, whatsappAllowed: v })} label="Allow shared platform WhatsApp" hint="Used only when the client has no own API token and platform sharing is on" /></div>
             <Field label="Internal notes" className="sm:col-span-2"><textarea className="input" rows={2} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>

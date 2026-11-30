@@ -152,6 +152,7 @@ export const tenantSchema = z.object({
   stateCode: optStr(2),
   gstin: optStr(15).transform((v) => v.toUpperCase()),
   plan: optStr(40),
+  subscription: z.enum(['trial', 'paid']).default('paid'),
   validUntil: isoDate,
   maxUsers: z.coerce.number().int().min(1).max(100).default(2),
   maxCompanies: z.coerce.number().int().min(1).max(50).default(1),
@@ -244,3 +245,23 @@ export const featuresSchema = z.object({
 });
 export type Features = z.infer<typeof featuresSchema>;
 export const DEFAULT_FEATURES: Features = { billingStyle: 'direct', brokers: false, stitches: false, takaLot: false, wastage: false, kasarTds: false, alertDays1: 90, alertDays2: 180 };
+
+export const LANGUAGES = { en: 'English', gu: 'ગુજરાતી', hi: 'हिन्दी' } as const;
+export type Lang = keyof typeof LANGUAGES;
+export const langSchema = z.enum(['en', 'gu', 'hi']);
+
+/** Super admin: starting settings applied to every new client / firm. */
+export const platformDefaultsSchema = z.object({
+  defaultGstRate: z.coerce.number().min(0).max(100).default(18),
+  hsnDigits: z.coerce.number().refine((v) => v === 4 || v === 6).default(4),
+  prefix: str(30).default('INV/{FY}/'),
+  dueDays: z.coerce.number().int().min(0).max(365).default(15),
+  priceIncludesTax: z.boolean().default(false),
+  roundOff: z.boolean().default(true),
+  terms: str(1000).default('Goods once sold will not be taken back.\nSubject to local jurisdiction.'),
+  template: z.enum(['classic', 'modern', 'compact', 'minimal', 'textile', 'thermal']).default('classic'),
+  language: langSchema.default('en'),
+  trialDays: z.coerce.number().int().min(1).max(90).default(7),
+});
+export type PlatformDefaults = z.infer<typeof platformDefaultsSchema>;
+export const DEFAULT_PLATFORM_DEFAULTS: PlatformDefaults = platformDefaultsSchema.parse({});
