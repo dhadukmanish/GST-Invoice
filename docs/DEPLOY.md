@@ -51,7 +51,19 @@ support phone, platform WhatsApp token) → **Clients → New client**.
 
 If the repo is private, clone with a deploy key or `https://<token>@github.com/...`.
 
-## Every update
+## Auto-deploy (enabled)
+
+Cron on the server runs `deploy/auto-deploy.sh` every 5 minutes: a new commit on GitHub `main`
+is pulled and deployed automatically (log: `/var/log/gst-autodeploy.log`). Turn off:
+`crontab -l | grep -v gst-invoice/deploy/auto-deploy.sh | crontab -`
+
+## Forgot the super admin password
+
+```bash
+ssh root@213.210.37.67 "cd /opt/gst-invoice && bash deploy/reset-superadmin.sh"
+```
+
+## Every update (manual)
 
 ```bash
 ssh root@213.210.37.67 'bash -s' < deploy/deploy.sh
