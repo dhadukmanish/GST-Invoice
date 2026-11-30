@@ -59,6 +59,12 @@ function RequireAuth({ children, role }: { children: ReactNode; role: 'tenant' |
   return <>{children}</>;
 }
 
+/** Dispatch operators start at their challans; everyone else at the dashboard. */
+function Home() {
+  const role = useAuth((s) => s.session?.user.role);
+  return role === 'dispatch' ? <Navigate to="/challans" replace /> : <Dashboard />;
+}
+
 function AdminOnly({ children }: { children: ReactNode }) {
   const role = useAuth((s) => s.session?.user.role);
   return role === 'admin' ? <>{children}</> : <Navigate to="/" replace />;
@@ -79,7 +85,7 @@ export default function App() {
             <Route path="/admin/account" element={<Account />} />
           </Route>
           <Route element={<RequireAuth role="tenant"><AppLayout /></RequireAuth>}>
-            <Route path="/" element={<Dashboard />} />
+            <Route path="/" element={<Home />} />
             <Route path="/invoices" element={<Invoices />} />
             <Route path="/invoices/new" element={<InvoiceForm />} />
             <Route path="/invoices/:id" element={<InvoiceView />} />

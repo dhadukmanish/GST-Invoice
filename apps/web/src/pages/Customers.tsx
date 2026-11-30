@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Download, MessageCircle, Pencil, Phone, Plus, Users } from 'lucide-react';
-import { fmtDate, money, stateName, waNumber } from '@gst/shared';
+import { fmtDate, money as fmtMoney, stateName, waNumber } from '@gst/shared';
 import { api } from '@/lib/api';
-import { useCustomers, type Customer } from '@/lib/hooks';
+import { useCan, useCustomers, type Customer } from '@/lib/hooks';
 import { downloadCsv } from '@/lib/pdf';
 import { CustomerForm } from '@/components/MasterForms';
 import { Badge, Empty, Loading, Money, PageHeader, SearchBox, Switch } from '@/components/ui';
@@ -15,19 +15,23 @@ export default function Customers() {
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState<{ open: boolean; c?: Customer | null }>({ open: false });
   const nav = useNavigate();
+  const allow = useCan();
+  const money = allow('money');
+  const canAdd = allow('bill') || allow('challan');
+  const canEdit = allow('bill');
   const rows = (list.data ?? []).filter((c) => !q || `${c.name} ${c.phone} ${c.gstin} ${c.city}`.toLowerCase().includes(q.toLowerCase()));
   const totalDue = rows.reduce((s, c) => s + (c.outstanding ?? 0), 0);
   return (
     <div>
       <PageHeader
         title="Customers"
-        subtitle={`${rows.length} customer(s) · outstanding ${money(totalDue)}`}
+        subtitle={money ? `${rows.length} customer(s) · outstanding ${fmtMoney(totalDue)}` : `${rows.length} part${rows.length === 1 ? 'y' : 'ies'}`}
         actions={
           <>
             <button className="btn-secondary" onClick={() => downloadCsv('customers.csv', rows as any, [{ key: 'name', label: 'Name' }, { key: 'gstin', label: 'GSTIN' }, { key: 'phone', label: 'Mobile' }, { key: 'email', label: 'Email' }, { key: 'city', label: 'City' }, { key: 'outstanding', label: 'Outstanding' }])}>
               <Download className="h-4 w-4" />
             </button>
-            <button className="btn-primary" onClick={() => setEdit({ open: true, c: null })}><Plus className="h-4 w-4" /> Add</button>
+            {canAdd && <button className="btn-primary" onClick={() => setEdit({ open: true, c: null })}><Plus className="h-4 w-4" /> Add</button>}
           </>
         }
       />
@@ -43,7 +47,7 @@ export default function Customers() {
         <div className="card divide-y divide-slate-100">
           {rows.map((c) => (
             <div key={c.id} className="flex items-center gap-3 px-3 py-3 hover:bg-slate-50 sm:px-4">
-              <button className="min-w-0 flex-1 text-left" onClick={() => nav(`/customers/${c.id}`)}>
+              <button className="min-w-0 flex-1 text-left" onClick={() => money && nav(`/customers/${c.id}`)}>
                 <div className="flex items-center gap-2">
                   <span className="truncate font-semibold">{c.name}</span>
                   {!c.isActive && <Badge>inactive</Badge>}
@@ -52,13 +56,15 @@ export default function Customers() {
                   {c.gstin || 'Unregistered'} · {stateName(c.stateCode) || '—'}{c.city && ` · ${c.city}`}{c.phone && ` · ${c.phone}`}
                 </div>
               </button>
-              <div className="text-right">
-                <Money v={c.outstanding} className={(c.outstanding ?? 0) > 0 ? 'font-semibold text-red-600' : 'text-slate-400'} />
-                <div className="text-[11px] text-slate-500">{c.invoiceCount} inv.</div>
-              </div>
+              {money && (
+                <div className="text-right">
+                  <Money v={c.outstanding} className={(c.outstanding ?? 0) > 0 ? 'font-semibold text-red-600' : 'text-slate-400'} />
+                  <div className="text-[11px] text-slate-500">{c.invoiceCount} inv.</div>
+                </div>
+              )}
               <div className="flex">
                 {c.phone && <a className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" href={`tel:${c.phone}`} aria-label="Call"><Phone className="h-4 w-4" /></a>}
-                <button className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" onClick={() => setEdit({ open: true, c })} aria-label="Edit"><Pencil className="h-4 w-4" /></button>
+                {canEdit && <button className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" onClick={() => setEdit({ open: true, c })} aria-label="Edit"><Pencil className="h-4 w-4" /></button>}
               </div>
             </div>
           ))}
@@ -73,10 +79,11 @@ export function CustomerLedger() {
   const { id } = useParams();
   const q = useQuery({ queryKey: ['ledger', id], queryFn: () => api.get<any>(`/api/customers/${id}/ledger`) });
   const [edit, setEdit] = useState(false);
+  const canBill = useCan()('bill');
   if (q.isLoading || !q.data) return <Loading />;
   const { customer: c, entries, opening, closing } = q.data;
   const wa = waNumber(c.phone);
-  const stmt = `Dear ${c.name},\n\nYour current outstanding balance with us is *${money(closing)}*.\n\nPlease arrange the payment at the earliest. Thank you!`;
+  const stmt = `Dear ${c.name},\n\nYour current outstanding balance with us is *${fmtMoney(closing)}*.\n\nPlease arrange the payment at the earliest. Thank you!`;
   return (
     <div>
       <PageHeader
@@ -84,9 +91,9 @@ export function CustomerLedger() {
         subtitle={<>{c.gstin || 'Unregistered'} · {stateName(c.stateCode)} {c.phone && `· ${c.phone}`}</>}
         actions={
           <>
-            {wa && closing > 0 && <a className="btn-wa" target="_blank" rel="noreferrer" href={`https://wa.me/${wa}?text=${encodeURIComponent(stmt)}`}><MessageCircle className="h-4 w-4" /> Remind</a>}
-            <button className="btn-secondary" onClick={() => setEdit(true)}><Pencil className="h-4 w-4" /> Edit</button>
-            <Link className="btn-primary" to="/invoices/new"><Plus className="h-4 w-4" /> Invoice</Link>
+            {canBill && wa && closing > 0 && <a className="btn-wa" target="_blank" rel="noreferrer" href={`https://wa.me/${wa}?text=${encodeURIComponent(stmt)}`}><MessageCircle className="h-4 w-4" /> Remind</a>}
+            {canBill && <button className="btn-secondary" onClick={() => setEdit(true)}><Pencil className="h-4 w-4" /> Edit</button>}
+            {canBill && <Link className="btn-primary" to="/invoices/new"><Plus className="h-4 w-4" /> Invoice</Link>}
           </>
         }
       />

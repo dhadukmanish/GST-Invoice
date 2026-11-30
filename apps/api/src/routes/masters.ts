@@ -6,6 +6,7 @@ import { db, schema } from '../db/client';
 import { badRequest, notFound } from '../lib/errors';
 import { parse } from '../lib/validate';
 import { like } from '../lib/util';
+import { hidesMoney } from '../plugins/auth';
 
 const listQ = z.object({ q: z.string().optional(), active: z.enum(['all', 'active']).default('active') });
 
@@ -29,6 +30,7 @@ export default async function masterRoutes(app: FastifyInstance) {
       .where(and(...conds))
       .orderBy(asc(schema.customers.name))
       .limit(1000);
+    if (hidesMoney(req)) return rows.map((r) => ({ ...r.c, openingBalance: 0, outstanding: null, invoiceCount: null }));
     return rows.map((r) => ({ ...r.c, outstanding: r2(r.outstanding + r.c.openingBalance), invoiceCount: r.invoiceCount }));
   });
 
@@ -36,7 +38,7 @@ export default async function masterRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const [c] = await db.select().from(schema.customers).where(and(eq(schema.customers.id, id), eq(schema.customers.tenantId, req.auth.tenantId!)));
     if (!c) throw notFound('Customer not found');
-    return c;
+    return hidesMoney(req) ? { ...c, openingBalance: 0 } : c;
   });
 
   const fixCustomer = (body: z.infer<typeof customerSchema>) => ({ ...body, stateCode: body.stateCode || stateFromGstin(body.gstin) });
@@ -104,7 +106,8 @@ export default async function masterRoutes(app: FastifyInstance) {
     const conds = [eq(schema.items.tenantId, req.auth.tenantId!)];
     if (q.active === 'active') conds.push(eq(schema.items.isActive, true));
     if (q.q) conds.push(or(ilike(schema.items.name, like(q.q)), ilike(schema.items.hsn, like(q.q)))!);
-    return db.select().from(schema.items).where(and(...conds)).orderBy(asc(schema.items.name)).limit(2000);
+    const rows = await db.select().from(schema.items).where(and(...conds)).orderBy(asc(schema.items.name)).limit(2000);
+    return hidesMoney(req) ? rows.map((i) => ({ ...i, rate: 0 })) : rows;
   });
   app.post('/api/items', pre, async (req) => {
     const body = parse(itemSchema, req.body);

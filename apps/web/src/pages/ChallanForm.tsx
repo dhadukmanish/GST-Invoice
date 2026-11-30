@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Save, Trash2 } from 'lucide-react';
 import { UNITS, fmtDate, todayIST } from '@gst/shared';
 import { api, errText } from '@/lib/api';
-import { useBrokers, useCustomers, useFeatures, useItems, type Customer, type Item } from '@/lib/hooks';
+import { useBrokers, useCan, useCustomers, useFeatures, useItems, type Customer, type Item } from '@/lib/hooks';
 import { toast } from '@/lib/store';
 import { CustomerForm } from '@/components/MasterForms';
 import { Combo, Field, Loading, Spinner, cx } from '@/components/ui';
@@ -44,6 +44,7 @@ export default function ChallanForm() {
   const out = type === 'OUT';
   const f = useFeatures();
   const F = f.data;
+  const seeRates = useCan()('money');
   const customers = useCustomers();
   const items = useItems();
   const brokers = useBrokers();
@@ -252,7 +253,7 @@ export default function ChallanForm() {
                       <label><span className="label">Rejection</span><input className="input text-right" type="number" inputMode="decimal" value={l.rejection} onChange={(e) => setLine(l.key, { rejection: e.target.value })} /></label>
                     </>
                   )}
-                  {(out || F?.billingStyle === 'inward') && <label><span className="label">Bill rate</span><input className="input text-right" type="number" inputMode="decimal" value={l.rate} placeholder="for invoice" onChange={(e) => setLine(l.key, { rate: e.target.value })} /></label>}
+                  {seeRates && (out || F?.billingStyle === 'inward') && <label><span className="label">Bill rate</span><input className="input text-right" type="number" inputMode="decimal" value={l.rate} placeholder="for invoice" onChange={(e) => setLine(l.key, { rate: e.target.value })} /></label>}
                   <div className="flex items-end justify-end">
                     <button className="rounded-lg p-2 text-red-500 hover:bg-red-50 disabled:opacity-30" disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} aria-label="Remove"><Trash2 className="h-4 w-4" /></button>
                   </div>

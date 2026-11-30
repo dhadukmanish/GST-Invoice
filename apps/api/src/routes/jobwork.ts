@@ -7,6 +7,7 @@ import { badRequest, notFound } from '../lib/errors';
 import { parse } from '../lib/validate';
 import { like, logActivity } from '../lib/util';
 import { getFeatures, getSetting, setSetting } from '../services/settings';
+import { hidesMoney } from '../plugins/auth';
 import { CHALLAN_SERIES, challanExists, nextSeriesNo, previewSeriesNo } from '../services/series';
 
 /** Pending qty of inward lines = received − (dispatched + wastage + shortage + rejection) on open/billed outward challans. */
@@ -273,7 +274,10 @@ export default async function jobworkRoutes(app: FastifyInstance) {
     };
   });
 
-  app.get('/api/challans/:id', pre, async (req) => getChallan(req.auth.tenantId!, (req.params as { id: string }).id));
+  app.get('/api/challans/:id', pre, async (req) => {
+    const c = await getChallan(req.auth.tenantId!, (req.params as { id: string }).id);
+    return hidesMoney(req) ? { ...c, lines: c.lines.map((l) => ({ ...l, rate: 0 })) } : c;
+  });
 
   app.post('/api/challans', pre, async (req) => {
     const body = parse(challanSchema, req.body);
@@ -358,6 +362,10 @@ export default async function jobworkRoutes(app: FastifyInstance) {
           if (p && l.qty + 0.0005 < p.received - p.pending) throw badRequest(`"${l.name}": qty cannot be less than already processed (${r2(p.received - p.pending)})`);
         }
       } else {
+        if (hidesMoney(req)) {
+          // Rates are hidden from dispatch: keep the old bill rate for lines of the same item.
+          for (const l of body.lines) if (!l.rate) l.rate = old.lines.find((o) => o.itemId && o.itemId === l.itemId)?.rate ?? 0;
+        }
         await tx.delete(schema.challanLines).where(eq(schema.challanLines.challanId, id));
         await writeLines(tx, t, id, body, id);
       }

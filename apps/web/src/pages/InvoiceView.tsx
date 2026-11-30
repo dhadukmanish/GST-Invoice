@@ -6,6 +6,7 @@ import { fmtDate, money, renderInvoiceHtml, resolveTemplate, type PrintData } fr
 import { api, errText, useSave } from '@/lib/api';
 import { downloadBlob, htmlToPdf, printHtml } from '@/lib/pdf';
 import { toast, useAuth } from '@/lib/store';
+import { useCan } from '@/lib/hooks';
 import { InvoicePreview } from '@/components/InvoicePreview';
 import { PaymentDialog, WhatsAppDialog } from '@/components/InvoiceActions';
 import { Badge, Confirm, Loading, Money, Spinner } from '@/components/ui';
@@ -15,6 +16,8 @@ export default function InvoiceView() {
   const nav = useNavigate();
   const [sp, setSp] = useSearchParams();
   const role = useAuth((s) => s.session?.user.role);
+  const allow = useCan();
+  const canBill = allow('bill');
   const inv = useQuery({ queryKey: ['invoice', id], queryFn: () => api.get<any>(`/api/invoices/${id}`) });
   const templates = useQuery({ queryKey: ['templates'], queryFn: () => api.get<any[]>('/api/templates') });
   const [tplId, setTplId] = useState('');
@@ -73,12 +76,12 @@ export default function InvoiceView() {
           </div>
         </div>
         <div className="flex w-full items-center gap-2 sm:w-auto">
-          {!cancelled && d.balance > 0 && (
+          {canBill && !cancelled && d.balance > 0 && (
             <button className="btn-primary flex-1 sm:flex-none" onClick={() => setPayOpen(true)}><IndianRupee className="h-4 w-4" /> Receive</button>
           )}
-          <button className="btn-wa flex-1 sm:flex-none" onClick={() => setWa(d.balance > 0 && !sp.get('created') ? 'REMINDER' : 'INVOICE')} disabled={cancelled}>
+          {canBill && <button className="btn-wa flex-1 sm:flex-none" onClick={() => setWa(d.balance > 0 && !sp.get('created') ? 'REMINDER' : 'INVOICE')} disabled={cancelled}>
             <MessageCircle className="h-4 w-4" /> WhatsApp
-          </button>
+          </button>}
           <button className="btn-secondary" onClick={() => printHtml(html)} disabled={!html}><Printer className="h-4 w-4" /> <span className="hidden sm:inline">Print</span></button>
           <button className="btn-secondary" onClick={downloadPdf} disabled={!html || pdfBusy}>{pdfBusy ? <Spinner /> : <Download className="h-4 w-4" />} <span className="hidden sm:inline">PDF</span></button>
           <div className="relative">
@@ -87,11 +90,11 @@ export default function InvoiceView() {
               <>
                 <div className="fixed inset-0 z-30" onClick={() => setMenu(false)} />
                 <div className="absolute right-0 z-40 mt-1 w-56 rounded-lg bg-white py-1 text-sm shadow-fluent28">
-                  {!cancelled && <button className="flex w-full items-center gap-2 px-3 py-2 hover:bg-slate-50" onClick={() => nav(`/invoices/${id}/edit`)}><Pencil className="h-4 w-4" /> Edit</button>}
-                  <button className="flex w-full items-center gap-2 px-3 py-2 hover:bg-slate-50" onClick={() => nav(`/invoices/new?clone=${id}`)}><CopyPlus className="h-4 w-4" /> Duplicate as new bill</button>
+                  {canBill && !cancelled && <button className="flex w-full items-center gap-2 px-3 py-2 hover:bg-slate-50" onClick={() => nav(`/invoices/${id}/edit`)}><Pencil className="h-4 w-4" /> Edit</button>}
+                  {canBill && <button className="flex w-full items-center gap-2 px-3 py-2 hover:bg-slate-50" onClick={() => nav(`/invoices/new?clone=${id}`)}><CopyPlus className="h-4 w-4" /> Duplicate as new bill</button>}
                   <button className="flex w-full items-center gap-2 px-3 py-2 hover:bg-slate-50" onClick={() => { navigator.clipboard?.writeText(d.publicUrl); toast.success('Customer link copied'); setMenu(false); }}><Link2 className="h-4 w-4" /> Copy customer link</button>
                   <button className="flex w-full items-center gap-2 px-3 py-2 hover:bg-slate-50" onClick={() => window.open(d.publicUrl, '_blank')}><Copy className="h-4 w-4" /> Open customer view</button>
-                  {!cancelled && <button className="flex w-full items-center gap-2 px-3 py-2 text-amber-700 hover:bg-amber-50" onClick={() => { setConfirm('cancel'); setMenu(false); }}><Ban className="h-4 w-4" /> Cancel invoice</button>}
+                  {canBill && !cancelled && <button className="flex w-full items-center gap-2 px-3 py-2 text-amber-700 hover:bg-amber-50" onClick={() => { setConfirm('cancel'); setMenu(false); }}><Ban className="h-4 w-4" /> Cancel invoice</button>}
                   {role === 'admin' && <button className="flex w-full items-center gap-2 px-3 py-2 text-red-600 hover:bg-red-50" onClick={() => { setConfirm('delete'); setMenu(false); }}><Trash2 className="h-4 w-4" /> Delete</button>}
                 </div>
               </>
@@ -133,7 +136,7 @@ export default function InvoiceView() {
                       )}
                       <div className="text-xs text-slate-500">{fmtDate(p.paymentDate, true)}{p.reference && ` · ${p.reference}`}</div>
                     </div>
-                    <button className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600" onClick={() => setConfirm({ payment: p.id })} aria-label="Delete payment"><Trash2 className="h-4 w-4" /></button>
+                    {canBill && <button className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600" onClick={() => setConfirm({ payment: p.id })} aria-label="Delete payment"><Trash2 className="h-4 w-4" /></button>}
                   </div>
                 ))}
               </div>

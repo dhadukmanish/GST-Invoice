@@ -27,18 +27,19 @@ import {
 import { fmtDate } from '@gst/shared';
 import { useAuth } from '@/lib/store';
 import { queryClient } from '@/lib/api';
-import { challanTypes, useFeatures } from '@/lib/hooks';
+import { challanTypes, useCan, useFeatures } from '@/lib/hooks';
+import { roleName, type Permission } from '@gst/shared';
 import { cx } from './ui';
 
-type NavItem = { to: string; label: string; icon: ReactNode; adminOnly?: boolean; end?: boolean; feature?: 'IN' | 'OUT' | 'brokers' };
+type NavItem = { to: string; label: string; icon: ReactNode; adminOnly?: boolean; end?: boolean; feature?: 'IN' | 'OUT' | 'brokers'; perm?: Permission | Permission[] };
 
 const TENANT_NAV: { section: string; items: NavItem[] }[] = [
   {
     section: 'Main',
     items: [
-      { to: '/', label: 'Dashboard', icon: <Home className="h-4 w-4" />, end: true },
-      { to: '/invoices', label: 'Sales Invoices', icon: <FileText className="h-4 w-4" /> },
-      { to: '/payments', label: 'Payments', icon: <IndianRupee className="h-4 w-4" /> },
+      { to: '/', label: 'Dashboard', icon: <Home className="h-4 w-4" />, end: true, perm: 'money' },
+      { to: '/invoices', label: 'Sales Invoices', icon: <FileText className="h-4 w-4" />, perm: 'money' },
+      { to: '/payments', label: 'Payments', icon: <IndianRupee className="h-4 w-4" />, perm: 'money' },
     ],
   },
   {
@@ -86,7 +87,9 @@ function Sidebar({ nav, onNavigate, appName, sub }: { nav: typeof TENANT_NAV; on
   const f = useFeatures();
   const ct = challanTypes(f.data);
   const loc = useLocation();
-  const on = (i: NavItem) => !i.feature || (tenant && (i.feature === 'brokers' ? !!f.data?.brokers : ct[i.feature]));
+  const allow = useCan();
+  const permOk = (i: NavItem) => !i.perm || (Array.isArray(i.perm) ? i.perm : [i.perm]).some((p) => allow(p));
+  const on = (i: NavItem) => permOk(i) && (!i.feature || (tenant && (i.feature === 'brokers' ? !!f.data?.brokers : ct[i.feature])));
   return (
     <div className="flex h-full flex-col bg-slate-200 text-slate-700">
       <div className="flex items-center gap-2.5 px-4 pb-3 pt-4">
@@ -143,7 +146,7 @@ function UserMenu() {
           <div className="absolute right-0 z-40 mt-1 w-56 rounded-lg bg-white py-1 shadow-fluent28">
             <div className="border-b border-line px-3 py-2 text-xs text-slate-500">
               Signed in as <b className="text-slate-700">{session.user.username}</b>
-              <div className="capitalize">{session.user.role}</div>
+              <div>{roleName(session.user.role)}</div>
             </div>
             <button className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50" onClick={() => { setOpen(false); nav(session.user.role === 'superadmin' ? '/admin/account' : '/account'); }}>
               <KeyRound className="h-4 w-4" /> Change password
@@ -198,6 +201,9 @@ export function AppLayout({ admin }: { admin?: boolean }) {
   const title = TITLES.find(([re]) => re.test(loc.pathname))?.[1] ?? '';
   const t = session?.tenant;
   const navDef = admin ? ADMIN_NAV : TENANT_NAV;
+  const allow = useCan();
+  const canBill = allow('bill');
+  const isDispatch = session?.user.role === 'dispatch';
 
   return (
     <div className="min-h-screen">
@@ -249,7 +255,7 @@ export function AppLayout({ admin }: { admin?: boolean }) {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            {!admin && (
+            {!admin && canBill && (
               <NavLink to="/invoices/new" className="btn-primary hidden sm:inline-flex">
                 <Plus className="h-4 w-4" /> New Invoice
               </NavLink>
@@ -264,30 +270,52 @@ export function AppLayout({ admin }: { admin?: boolean }) {
         </div>
       </div>
 
-      {!admin && !/^\/(invoices|challans)\/(new|[^/]+\/edit)/.test(loc.pathname) && <BottomNav />}
+      {!admin && !/^\/(invoices|challans)\/(new|[^/]+\/edit)/.test(loc.pathname) && <BottomNav canBill={canBill} dispatch={isDispatch} />}
     </div>
   );
 }
 
-function BottomNav() {
+function BottomNav({ canBill, dispatch }: { canBill: boolean; dispatch: boolean }) {
+  const loc = useLocation();
   const item = (to: string, label: string, icon: ReactNode, end?: boolean) => (
-    <NavLink to={to} end={end} className={({ isActive }) => cx('flex flex-1 flex-col items-center gap-0.5 py-2 text-[10.5px] font-medium', isActive ? 'text-brand-700' : 'text-slate-500')}>
+    <NavLink
+      to={to}
+      end={end}
+      className={({ isActive }) =>
+        cx('flex flex-1 flex-col items-center gap-0.5 py-2 text-[10.5px] font-medium', (to.includes('?') ? `${loc.pathname}${loc.search}`.startsWith(to) : isActive) ? 'text-brand-700' : 'text-slate-500')
+      }
+    >
       {icon}
       {label}
     </NavLink>
   );
+  const fab = (to: string) => (
+    <NavLink to={to} className="-mt-5 flex flex-1 flex-col items-center gap-0.5 pb-2 text-[10.5px] font-semibold text-brand-700">
+      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-600 text-white shadow-fluent8 ring-4 ring-slate-100">
+        <Plus className="h-6 w-6" />
+      </span>
+      New
+    </NavLink>
+  );
   return (
     <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 flex items-end border-t border-slate-300 bg-slate-100 lg:hidden">
-      {item('/', 'Home', <Home className="h-5 w-5" />, true)}
-      {item('/invoices', 'Invoices', <FileText className="h-5 w-5" />)}
-      <NavLink to="/invoices/new" className="-mt-5 flex flex-1 flex-col items-center gap-0.5 pb-2 text-[10.5px] font-semibold text-brand-700">
-        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-600 text-white shadow-fluent8 ring-4 ring-slate-100">
-          <Plus className="h-6 w-6" />
-        </span>
-        New
-      </NavLink>
-      {item('/payments', 'Payments', <IndianRupee className="h-5 w-5" />)}
-      {item('/customers', 'Customers', <Users className="h-5 w-5" />)}
+      {dispatch ? (
+        <>
+          {item('/challans?type=IN', 'Inward', <ArrowDownToLine className="h-5 w-5" />)}
+          {item('/challans?type=OUT', 'Outward', <ArrowUpFromLine className="h-5 w-5" />)}
+          {fab('/challans/new?type=OUT')}
+          {item('/customers', 'Parties', <Users className="h-5 w-5" />)}
+          {item('/items', 'Items', <Package className="h-5 w-5" />)}
+        </>
+      ) : (
+        <>
+          {item('/', 'Home', <Home className="h-5 w-5" />, true)}
+          {item('/invoices', 'Invoices', <FileText className="h-5 w-5" />)}
+          {canBill ? fab('/invoices/new') : item('/reports', 'Reports', <BarChart3 className="h-5 w-5" />)}
+          {item('/payments', 'Payments', <IndianRupee className="h-5 w-5" />)}
+          {item('/customers', 'Customers', <Users className="h-5 w-5" />)}
+        </>
+      )}
     </nav>
   );
 }

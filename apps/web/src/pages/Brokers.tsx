@@ -1,18 +1,19 @@
 import { useEffect, useState } from 'react';
 import { Handshake, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useSave } from '@/lib/api';
-import { useBrokers, type Broker } from '@/lib/hooks';
+import { useBrokers, useCan, type Broker } from '@/lib/hooks';
 import { Badge, Confirm, Empty, Field, Loading, Modal, PageHeader, Spinner, Switch } from '@/components/ui';
 
 export default function Brokers() {
   const list = useBrokers();
+  const canEdit = useCan()('bill');
   const [edit, setEdit] = useState<Partial<Broker> | null>(null);
   const [del, setDel] = useState<Broker | null>(null);
   const save = useSave({ invalidate: ['brokers'], success: 'Broker saved', onSuccess: () => setEdit(null) });
   const remove = useSave({ invalidate: ['brokers', 'customers'], success: 'Broker deleted', onSuccess: () => setDel(null) });
   return (
     <div className="max-w-3xl">
-      <PageHeader title="Brokers" subtitle="Agents and their commission %" actions={<button className="btn-primary" onClick={() => setEdit({ name: '', phone: '', commissionPct: 0, notes: '', isActive: true })}><Plus className="h-4 w-4" /> Add</button>} />
+      <PageHeader title="Brokers" subtitle="Agents and their commission %" actions={canEdit && <button className="btn-primary" onClick={() => setEdit({ name: '', phone: '', commissionPct: 0, notes: '', isActive: true })}><Plus className="h-4 w-4" /> Add</button>} />
       {list.isLoading ? (
         <Loading />
       ) : !list.data?.length ? (
@@ -26,8 +27,8 @@ export default function Brokers() {
                 <div className="text-xs text-slate-500">{b.phone || '—'} · {b.parties} part{b.parties === 1 ? 'y' : 'ies'}</div>
               </div>
               <div className="font-semibold">{b.commissionPct}%</div>
-              <button className="rounded p-2 text-slate-500 hover:bg-slate-100" onClick={() => setEdit(b)}><Pencil className="h-4 w-4" /></button>
-              <button className="rounded p-2 text-slate-400 hover:bg-red-50 hover:text-red-600" onClick={() => setDel(b)}><Trash2 className="h-4 w-4" /></button>
+              {canEdit && <button className="rounded p-2 text-slate-500 hover:bg-slate-100" onClick={() => setEdit(b)}><Pencil className="h-4 w-4" /></button>}
+              {canEdit && <button className="rounded p-2 text-slate-400 hover:bg-red-50 hover:text-red-600" onClick={() => setDel(b)}><Trash2 className="h-4 w-4" /></button>}
             </div>
           ))}
         </div>

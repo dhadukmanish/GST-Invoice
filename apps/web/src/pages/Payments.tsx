@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Download, IndianRupee } from 'lucide-react';
 import { PAYMENT_MODES, fmtDate, money, todayIST } from '@gst/shared';
 import { api, qs } from '@/lib/api';
+import { useCan } from '@/lib/hooks';
 import { downloadCsv } from '@/lib/pdf';
 import { Empty, Loading, Money, PageHeader, SearchBox } from '@/components/ui';
 
@@ -12,6 +13,7 @@ export default function Payments() {
   const [to, setTo] = useState(todayIST());
   const [mode, setMode] = useState('');
   const [q, setQ] = useState('');
+  const canBill = useCan()('bill');
   const list = useQuery({ queryKey: ['payments', from, to, mode, q], queryFn: () => api.get<any[]>(`/api/payments${qs({ from, to, mode, q })}`) });
   const rows = list.data ?? [];
   const total = rows.reduce((s, r) => s + r.amount, 0);
@@ -27,7 +29,7 @@ export default function Payments() {
             <button className="btn-secondary" disabled={!rows.length} onClick={() => downloadCsv('payments.csv', rows, [{ key: 'paymentDate', label: 'Date' }, { key: 'invoiceNo', label: 'Invoice' }, { key: 'customerName', label: 'Customer' }, { key: 'mode', label: 'Mode' }, { key: 'reference', label: 'Reference' }, { key: 'amount', label: 'Amount' }, { key: 'kasar', label: 'Kasar' }, { key: 'claim', label: 'Claim' }, { key: 'tds', label: 'TDS' }])}>
               <Download className="h-4 w-4" /> <span className="hidden sm:inline">Export</span>
             </button>
-            <Link to="/invoices?status=due" className="btn-primary"><IndianRupee className="h-4 w-4" /> Receive</Link>
+            {canBill && <Link to="/invoices?status=due" className="btn-primary"><IndianRupee className="h-4 w-4" /> Receive</Link>}
           </>
         }
       />

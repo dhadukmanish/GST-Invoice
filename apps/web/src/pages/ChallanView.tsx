@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Ban, Download, FileText, Pencil, Printer, Trash2 } from 'lucide-react';
 import { fmtDate, renderChallanHtml, resolveTemplate } from '@gst/shared';
 import { api, errText, useSave } from '@/lib/api';
-import { useCompany, useFeatures } from '@/lib/hooks';
+import { useCan, useCompany, useFeatures } from '@/lib/hooks';
 import { downloadBlob, htmlToPdf, printHtml } from '@/lib/pdf';
 import { toast } from '@/lib/store';
 import { InvoicePreview } from '@/components/InvoicePreview';
@@ -21,6 +21,8 @@ export default function ChallanView() {
   const [busy, setBusy] = useState(false);
   const act = useSave({ invalidate: ['challans', 'challan', 'pending-inward', 'dashboard'], onSuccess: () => setConfirm('') });
   const c = q.data;
+  const allow = useCan();
+  const canWrite = allow('challan');
   const html = useMemo(() => {
     if (!c || !company.data) return '';
     const color = resolveTemplate(tpl.data?.find((t) => t.isDefault)?.config).primaryColor;
@@ -36,7 +38,7 @@ export default function ChallanView() {
   if (q.isLoading) return <Loading />;
   if (q.error || !c) return <div className="card p-8 text-center text-slate-600">{errText(q.error)}</div>;
   const style = f.data?.billingStyle;
-  const canBill = c.status === 'open' && ((style === 'inward' && c.type === 'IN') || ((style === 'outward' || style === 'full') && c.type === 'OUT'));
+  const canBill = allow('bill') && c.status === 'open' && ((style === 'inward' && c.type === 'IN') || ((style === 'outward' || style === 'full') && c.type === 'OUT'));
 
   return (
     <div className="space-y-4">
@@ -53,7 +55,7 @@ export default function ChallanView() {
         </div>
         <div className="flex flex-wrap gap-2">
           {canBill && <button className="btn-primary" onClick={() => nav(`/invoices/new?challans=${c.id}`)}><FileText className="h-4 w-4" /> Create invoice</button>}
-          {c.status === 'open' && <button className="btn-secondary" onClick={() => nav(`/challans/${c.id}/edit`)}><Pencil className="h-4 w-4" /> Edit</button>}
+          {canWrite && c.status === 'open' && <button className="btn-secondary" onClick={() => nav(`/challans/${c.id}/edit`)}><Pencil className="h-4 w-4" /> Edit</button>}
           <button className="btn-secondary" onClick={() => printHtml(html)} disabled={!html}><Printer className="h-4 w-4" /> Print</button>
           <button
             className="btn-secondary"
@@ -71,8 +73,8 @@ export default function ChallanView() {
           >
             {busy ? <Spinner /> : <Download className="h-4 w-4" />} PDF
           </button>
-          {c.status === 'open' && <button className="btn-danger" onClick={() => setConfirm('cancel')}><Ban className="h-4 w-4" /> Cancel</button>}
-          {c.status !== 'billed' && <button className="btn-ghost text-red-600" onClick={() => setConfirm('delete')}><Trash2 className="h-4 w-4" /></button>}
+          {canWrite && c.status === 'open' && <button className="btn-danger" onClick={() => setConfirm('cancel')}><Ban className="h-4 w-4" /> Cancel</button>}
+          {canWrite && c.status !== 'billed' && <button className="btn-ghost text-red-600" onClick={() => setConfirm('delete')}><Trash2 className="h-4 w-4" /></button>}
         </div>
       </div>
 

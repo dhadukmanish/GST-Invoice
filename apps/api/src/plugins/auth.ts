@@ -1,14 +1,14 @@
 import fp from 'fastify-plugin';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { eq } from 'drizzle-orm';
-import { todayIST } from '@gst/shared';
+import { routeAllowed, todayIST } from '@gst/shared';
 import { db, schema } from '../db/client';
 import { HttpError, forbidden, unauthorized } from '../lib/errors';
 import { getPlatform } from '../services/platform';
 
 export interface AuthUser {
   id: string;
-  role: 'superadmin' | 'admin' | 'staff';
+  role: 'superadmin' | 'admin' | 'accountant' | 'staff' | 'dispatch' | 'ca';
   name: string;
   username: string;
   tenantId: string | null;
@@ -57,6 +57,9 @@ export default fp(async (app) => {
     if (!u || !u.isActive || u.tokenVersion !== payload.tv) throw unauthorized();
     if (u.tenantId && !payload.imp) await assertTenantUsable(u.tenantId);
     req.auth = { id: u.id, role: u.role as AuthUser['role'], name: u.name, username: u.username, tenantId: u.tenantId, impersonatedBy: payload.imp };
+    if (!routeAllowed(u.role, req.method, req.url)) {
+      throw forbidden(u.role === 'ca' ? 'View-only access (CA / Auditor)' : 'Your role does not have access to this');
+    }
   });
 
   app.decorate('requireSuper', async (req: FastifyRequest) => {
@@ -69,3 +72,6 @@ export default fp(async (app) => {
     if (!req.auth?.tenantId || req.auth.role !== 'admin') throw forbidden('Only the account admin can change this');
   });
 });
+
+/** Dispatch operators never see rates or party balances. */
+export const hidesMoney = (req: FastifyRequest) => req.auth?.role === 'dispatch';

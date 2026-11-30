@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Bell, CalendarPlus, KeyRound, LogIn, Pause, Play, Plus, Save, Trash2 } from 'lucide-react';
-import { fmtDate, money, stateName, todayIST } from '@gst/shared';
+import { ROLES, fmtDate, money, roleName, stateName, todayIST } from '@gst/shared';
 import { api, errText, queryClient, useSave } from '@/lib/api';
 import { toast, useAuth } from '@/lib/store';
 import { Badge, Confirm, Field, Loading, Modal, Spinner, Switch } from '@/components/ui';
@@ -106,13 +106,13 @@ export default function ClientDetail() {
           <div className="card">
             <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
               <h3 className="text-sm font-semibold">Users ({t.users.length}/{t.maxUsers})</h3>
-              <button className="btn-secondary btn-sm" onClick={() => setUserEdit({ name: '', username: '', password: '', role: 'staff', isActive: true })}><Plus className="h-4 w-4" /> Add</button>
+              <button className="btn-secondary btn-sm" onClick={() => setUserEdit({ name: '', username: '', password: '', role: 'accountant', isActive: true })}><Plus className="h-4 w-4" /> Add</button>
             </div>
             <div className="divide-y divide-slate-100">
               {t.users.map((u: any) => (
                 <div key={u.id} className="flex items-center gap-2 px-4 py-2.5 text-sm">
                   <button className="min-w-0 flex-1 text-left" onClick={() => setUserEdit({ ...u, password: '' })}>
-                    <div className="font-medium">{u.name} <span className="text-xs text-slate-500">({u.role})</span></div>
+                    <div className="font-medium">{u.name} <span className="text-xs text-slate-500">({roleName(u.role)})</span></div>
                     <div className="text-xs text-slate-500">{u.username} · last login {u.lastLoginAt ? fmtDate(u.lastLoginAt.slice(0, 10)) : 'never'}</div>
                   </button>
                   {!u.isActive && <Badge status="suspended">off</Badge>}
@@ -167,7 +167,9 @@ export default function ClientDetail() {
             <Field label="Name"><input className="input" value={userEdit.name} onChange={(e) => setUserEdit({ ...userEdit, name: e.target.value })} /></Field>
             <Field label="Username"><input className="input" autoCapitalize="none" value={userEdit.username} onChange={(e) => setUserEdit({ ...userEdit, username: e.target.value.toLowerCase() })} /></Field>
             <Field label={userEdit.id ? 'New password (blank = keep)' : 'Password'}><input className="input" value={userEdit.password} onChange={(e) => setUserEdit({ ...userEdit, password: e.target.value })} /></Field>
-            <Field label="Role"><select className="input" value={userEdit.role} onChange={(e) => setUserEdit({ ...userEdit, role: e.target.value })}><option value="admin">Admin</option><option value="staff">Staff</option></select></Field>
+            <Field label="Role"><select className="input" value={userEdit.role === 'staff' ? 'accountant' : userEdit.role} onChange={(e) => setUserEdit({ ...userEdit, role: e.target.value })}>
+                {(Object.keys(ROLES) as (keyof typeof ROLES)[]).map((r) => <option key={r} value={r}>{ROLES[r].name}</option>)}
+              </select></Field>
             <Switch checked={userEdit.isActive} onChange={(v) => setUserEdit({ ...userEdit, isActive: v })} label="Active" />
           </div>
         )}

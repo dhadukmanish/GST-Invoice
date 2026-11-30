@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
 import { addMonths, financialYear, fmtDate, money, stateName, todayIST } from '@gst/shared';
 import { api, qs } from '@/lib/api';
-import { challanTypes, useFeatures } from '@/lib/hooks';
+import { challanTypes, useCan, useFeatures } from '@/lib/hooks';
 import { Badge } from '@/components/ui';
 import { downloadCsv } from '@/lib/pdf';
 import { Loading, Money, PageHeader, Stat, Tabs } from '@/components/ui';
@@ -25,7 +25,8 @@ function presets() {
 
 export default function Reports() {
   const [sp, setSp] = useSearchParams();
-  const tab = (sp.get('tab') as Tab) || 'sales';
+  const money = useCan()('money');
+  const tab = (sp.get('tab') as Tab) || (money ? 'sales' : 'stock');
   const p = presets();
   const [range, setRange] = useState({ from: p[0].from, to: p[0].to });
   const f = useFeatures().data;
@@ -35,7 +36,7 @@ export default function Reports() {
   return (
     <div>
       <PageHeader title="Reports" subtitle="Sales register, GST summary and dues" />
-      <Tabs value={tab} onChange={(v) => setSp({ tab: v })} tabs={[{ value: 'sales', label: 'Sales register' }, { value: 'gst', label: 'GST summary' }, { value: 'outstanding', label: 'Outstanding' }, ...extraTabs]} />
+      <Tabs value={tab} onChange={(v) => setSp({ tab: v })} tabs={money ? [{ value: 'sales', label: 'Sales register' }, { value: 'gst', label: 'GST summary' }, { value: 'outstanding', label: 'Outstanding' }, ...extraTabs] : extraTabs.filter((t) => t.value === 'stock')} />
       {tab !== 'outstanding' && tab !== 'stock' && (
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <input type="date" className="input w-40" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} />
@@ -46,7 +47,7 @@ export default function Reports() {
           ))}
         </div>
       )}
-      {tab === 'sales' && <Sales {...range} />}
+      {tab === 'sales' && money && <Sales {...range} />}
       {tab === 'gst' && <Gst {...range} />}
       {tab === 'outstanding' && <Outstanding />}
       {tab === 'stock' && <JobworkStock />}

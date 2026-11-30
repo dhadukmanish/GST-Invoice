@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowDownToLine, ArrowUpFromLine, FileText, Plus } from 'lucide-react';
 import { fmtDate } from '@gst/shared';
 import { api, qs } from '@/lib/api';
-import { challanTypes, useFeatures } from '@/lib/hooks';
+import { challanTypes, useCan, useFeatures } from '@/lib/hooks';
 import { toast } from '@/lib/store';
 import { Badge, Empty, Loading, PageHeader, SearchBox, Tabs, cx } from '@/components/ui';
 
@@ -22,7 +22,9 @@ export default function Challans() {
   const list = useQuery({ queryKey: ['challans', type, status, q], queryFn: () => api.get<Row[]>(`/api/challans${qs({ type, status, q })}`) });
   const rows = list.data ?? [];
   // Bill from the last step of the flow: OUT in full / outward style, IN in inward style.
-  const billable = f.data?.billingStyle === 'inward' ? type === 'IN' : type === 'OUT';
+  const allow = useCan();
+  const canWrite = allow('challan');
+  const billable = allow('bill') && (f.data?.billingStyle === 'inward' ? type === 'IN' : type === 'OUT');
   const selRows = useMemo(() => rows.filter((r) => sel.includes(r.id)), [rows, sel]);
   const toggle = (r: Row) => {
     if (r.status !== 'open') return;
@@ -36,7 +38,7 @@ export default function Challans() {
       <PageHeader
         title={type === 'IN' ? 'Inward Challans' : 'Outward Challans'}
         subtitle={type === 'IN' ? 'Raw material received from parties for job work' : 'Finished goods sent back to parties'}
-        actions={<Link to={`/challans/new?type=${type}`} className="btn-primary"><Plus className="h-4 w-4" /> New {type === 'IN' ? 'inward' : 'outward'}</Link>}
+        actions={canWrite && <Link to={`/challans/new?type=${type}`} className="btn-primary"><Plus className="h-4 w-4" /> New {type === 'IN' ? 'inward' : 'outward'}</Link>}
       />
       {ct.IN && ct.OUT && (
         <Tabs value={type} onChange={(v) => { setSp({ type: v }); setSel([]); }} tabs={[{ value: 'IN', label: 'Inward' }, { value: 'OUT', label: 'Outward' }]} />

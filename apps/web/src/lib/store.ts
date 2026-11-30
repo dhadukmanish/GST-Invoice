@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 export interface Session {
-  user: { id: string; name: string; username: string; role: 'superadmin' | 'admin' | 'staff'; tenantId: string | null };
+  user: { id: string; name: string; username: string; role: 'superadmin' | 'admin' | 'accountant' | 'staff' | 'dispatch' | 'ca'; tenantId: string | null };
   tenant: null | { id: string; businessName: string; validUntil: string; daysLeft: number; plan: string; maxUsers: number; stateCode: string; setupDone: boolean };
   branding: Record<string, unknown>;
   impersonating?: boolean;

@@ -166,7 +166,7 @@ export const userSchema = z.object({
   name: str(100).min(1, 'Name is required'),
   username: z.string().trim().toLowerCase().regex(/^[a-z0-9._@-]{3,60}$/, 'Username: 3-60 letters, digits, . _ - @'),
   password: z.string().max(100).optional(),
-  role: z.enum(['admin', 'staff']).default('staff'),
+  role: z.enum(['admin', 'accountant', 'dispatch', 'ca', 'staff']).default('accountant'),
   isActive: z.boolean().default(true),
 });
 

@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Download, FileText, Plus } from 'lucide-react';
 import { fmtDate, money } from '@gst/shared';
 import { api, qs } from '@/lib/api';
+import { useCan } from '@/lib/hooks';
 import { downloadCsv } from '@/lib/pdf';
 import { Badge, Empty, Loading, Money, PageHeader, SearchBox, Tabs } from '@/components/ui';
 
@@ -11,6 +12,7 @@ type Status = 'all' | 'due' | 'unpaid' | 'partial' | 'paid' | 'cancelled';
 
 export default function Invoices() {
   const nav = useNavigate();
+  const canBill = useCan()('bill');
   const [sp, setSp] = useSearchParams();
   const status = (sp.get('status') as Status) || 'all';
   const [q, setQ] = useState('');
@@ -52,7 +54,7 @@ export default function Invoices() {
             >
               <Download className="h-4 w-4" /> <span className="hidden sm:inline">Export</span>
             </button>
-            <Link to="/invoices/new" className="btn-primary"><Plus className="h-4 w-4" /> New</Link>
+            {canBill && <Link to="/invoices/new" className="btn-primary"><Plus className="h-4 w-4" /> New</Link>}
           </>
         }
       />

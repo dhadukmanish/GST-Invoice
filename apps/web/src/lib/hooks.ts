@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
+import { can, type Permission } from '@gst/shared';
 import { api } from './api';
+import { useAuth } from './store';
 
 export interface Customer {
   id: string;
@@ -62,3 +64,9 @@ export const challanTypes = (f?: Features) => {
   const s = f?.billingStyle ?? 'direct';
   return { IN: s === 'inward' || s === 'full', OUT: s === 'outward' || s === 'full' };
 };
+
+/** What the signed-in user's role may do (the API enforces the same rules). */
+export function useCan() {
+  const role = useAuth((s) => s.session?.user.role);
+  return (p: Permission) => can(role, p);
+}
