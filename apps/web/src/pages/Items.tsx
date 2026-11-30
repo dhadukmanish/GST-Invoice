@@ -32,7 +32,7 @@ export default function Items() {
             <div key={i.id} className="flex items-center gap-3 px-3 py-3 sm:px-4">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2"><span className="truncate font-semibold">{i.name}</span>{!i.isActive && <Badge>inactive</Badge>}</div>
-                <div className="text-xs text-slate-500">HSN {i.hsn || '—'} · {i.unit || '—'} · GST {i.gstRate}%</div>
+                <div className="text-xs text-slate-500">HSN {i.hsn || <span className="text-amber-600">missing</span>} · {i.unit === 'STITCH' ? `per 1,000 stitches${i.stitches ? ` · ${i.stitches} st.` : ''}` : i.unit || '—'} · GST {i.gstRate}%</div>
               </div>
               <div className="text-right font-semibold tabular-nums">{money(i.rate)}</div>
               <button className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" onClick={() => setEdit({ open: true, i })} aria-label="Edit"><Pencil className="h-4 w-4" /></button>

@@ -25,6 +25,7 @@ export interface Item {
   unit: string;
   rate: number;
   gstRate: number;
+  stitches: number;
   isActive: boolean;
 }
 

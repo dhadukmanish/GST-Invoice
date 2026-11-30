@@ -8,7 +8,15 @@ export interface CalcLineInput {
   rate: number;
   discountPct?: number;
   gstRate: number;
+  /** Embroidery billing: rate is per 1,000 stitches → amount = qty × stitches/1000 × rate. */
+  stitches?: number;
 }
+
+/** qty × rate, or qty × (stitches / 1000) × rate when stitches are given. */
+export const lineGross = (l: { qty: number; rate: number; stitches?: number }) => {
+  const st = Number(l.stitches) || 0;
+  return r2((Number(l.qty) || 0) * (Number(l.rate) || 0) * (st > 0 ? st / 1000 : 1));
+};
 
 export interface CalcOptions {
   /** Extra discount (₹) on the whole invoice, spread over the lines before tax. */
@@ -53,7 +61,7 @@ const n0 = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 
 export function calcInvoice(input: CalcLineInput[], opt: CalcOptions): CalcResult {
   const nets = input.map((l) => {
-    const gross = r2(n0(l.qty) * n0(l.rate));
+    const gross = lineGross(l);
     const lineDiscount = r2((gross * Math.min(100, Math.max(0, n0(l.discountPct)))) / 100);
     return { gross, lineDiscount, net: r2(gross - lineDiscount) };
   });

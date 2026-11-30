@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { GST_RATES, GSTIN_RE, STATES, UNITS, stateFromGstin } from '@gst/shared';
+import { COMMON_HSN, GST_RATES, GSTIN_RE, STATES, STITCH_UNIT, UNITS, hsnWarning, stateFromGstin } from '@gst/shared';
 import { useSave } from '@/lib/api';
-import type { Customer, Item } from '@/lib/hooks';
+import { useInvoiceSettings, type Customer, type Item } from '@/lib/hooks';
 import { Field, Modal, Spinner, Switch } from './ui';
 
 const emptyCustomer = (name = '', stateCode = ''): Partial<Customer> => ({ name, gstin: '', stateCode, phone: '', email: '', address: '', city: '', pincode: '', openingBalance: 0, notes: '', isActive: true });
@@ -80,8 +80,9 @@ export function CustomerForm({ open, onClose, customer, initialName, defaultStat
 
 export function ItemForm({ open, onClose, item, initialName, defaultGst = 18, onSaved }: { open: boolean; onClose: () => void; item?: Item | null; initialName?: string; defaultGst?: number; onSaved?: (i: Item) => void }) {
   const [f, setF] = useState<Partial<Item>>({});
+  const digits = (useInvoiceSettings().data?.hsnDigits === 6 ? 6 : 4) as 4 | 6;
   useEffect(() => {
-    if (open) setF(item ? { ...item } : { name: initialName ?? '', description: '', hsn: '', unit: 'PCS', rate: 0, gstRate: defaultGst, isActive: true });
+    if (open) setF(item ? { ...item } : { name: initialName ?? '', description: '', hsn: '', unit: 'PCS', rate: 0, gstRate: defaultGst, stitches: 0, isActive: true });
   }, [open, item, initialName, defaultGst]);
   const save = useSave<Item>({ invalidate: ['items'], success: item ? 'Item updated' : 'Item added', onSuccess: (i) => { onSaved?.(i); onClose(); } });
   const set = (k: keyof Item, v: unknown) => setF((p) => ({ ...p, [k]: v }));
@@ -104,14 +105,31 @@ export function ItemForm({ open, onClose, item, initialName, defaultGst = 18, on
         <Field label="Item / Service name" required className="col-span-2">
           <input className="input" value={f.name ?? ''} onChange={(e) => set('name', e.target.value)} autoFocus />
         </Field>
-        <Field label="HSN / SAC">
-          <input className="input" inputMode="numeric" value={f.hsn ?? ''} onChange={(e) => set('hsn', e.target.value)} />
+        <Field label="HSN / SAC" hint={hsnWarning(f.hsn, digits) ? <span className="text-amber-600">{hsnWarning(f.hsn, digits)} (needed for GSTR-1)</span> : COMMON_HSN.find((h) => h.code === f.hsn)?.description}>
+          <input
+            className="input"
+            inputMode="numeric"
+            list="hsn-list"
+            value={f.hsn ?? ''}
+            onChange={(e) => {
+              const v = e.target.value.replace(/[^\d]/g, '').slice(0, 8);
+              const known = COMMON_HSN.find((h) => h.code === v);
+              setF((p) => ({ ...p, hsn: v, ...(known && !item ? { gstRate: known.rate } : {}) }));
+            }}
+            placeholder="e.g. 998821"
+          />
+          <datalist id="hsn-list">{COMMON_HSN.map((h) => <option key={h.code} value={h.code}>{`${h.description} — ${h.rate}%`}</option>)}</datalist>
         </Field>
         <Field label="Unit">
           <input className="input uppercase" list="units" value={f.unit ?? ''} onChange={(e) => set('unit', e.target.value.toUpperCase())} />
           <datalist id="units">{UNITS.map((u) => <option key={u} value={u} />)}</datalist>
         </Field>
-        <Field label="Sale rate (₹)">
+        {f.unit === STITCH_UNIT && (
+          <Field label="Default stitches / piece" hint="Rate is per 1,000 stitches" className="col-span-2">
+            <input className="input" type="number" inputMode="numeric" value={f.stitches ?? 0} onChange={(e) => set('stitches', e.target.value)} />
+          </Field>
+        )}
+        <Field label={f.unit === STITCH_UNIT ? 'Rate per 1,000 stitches (₹)' : 'Sale rate (₹)'}>
           <input className="input" type="number" inputMode="decimal" value={f.rate ?? 0} onChange={(e) => set('rate', e.target.value)} />
         </Field>
         <Field label="GST %">

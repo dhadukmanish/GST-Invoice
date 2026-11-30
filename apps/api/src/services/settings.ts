@@ -23,6 +23,7 @@ export const DEFAULT_INVOICE_SETTINGS: InvoiceSettings = {
   roundOff: true,
   priceIncludesTax: false,
   defaultGstRate: 18,
+  hsnDigits: 4,
   customFields: [
     { key: 'po_no', label: 'PO No', enabled: false },
     { key: 'vehicle_no', label: 'Vehicle No', enabled: false },

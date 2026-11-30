@@ -82,6 +82,17 @@ export default async function masterRoutes(app: FastifyInstance) {
     return { customer: c, opening: c.openingBalance, entries, closing: bal };
   });
 
+  /** Last rate billed to this customer for each item (newest invoice wins). */
+  app.get('/api/customers/:id/last-rates', pre, async (req) => {
+    const { id } = req.params as { id: string };
+    const rows = await db.execute<{ item_id: string; rate: number; invoice_date: string }>(dsql`
+      SELECT DISTINCT ON (l.item_id) l.item_id, l.rate::float rate, i.invoice_date::text invoice_date
+      FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id
+      WHERE i.tenant_id = ${req.auth.tenantId!} AND i.customer_id = ${id} AND i.status <> 'cancelled' AND l.item_id IS NOT NULL
+      ORDER BY l.item_id, i.invoice_date DESC, i.created_at DESC`);
+    return Object.fromEntries(rows.map((r) => [r.item_id, { rate: r.rate, date: r.invoice_date }]));
+  });
+
   // ---------------- items
   app.get('/api/items', pre, async (req) => {
     const q = listQ.parse(req.query);

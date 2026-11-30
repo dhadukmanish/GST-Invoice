@@ -123,20 +123,80 @@ function Gst({ from, to }: { from: string; to: string }) {
           </tbody>
         </table>
       </div>
-      <div className="card overflow-x-auto">
-        <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
-          <h3 className="text-sm font-semibold">HSN summary</h3>
-          <button className="btn-secondary btn-sm" onClick={() => downloadCsv(`hsn_${from}_${to}.csv`, hsn, [{ key: 'hsn', label: 'HSN' }, { key: 'unit', label: 'UQC' }, { key: 'qty', label: 'Qty' }, { key: 'rate', label: 'Rate %' }, { key: 'taxable', label: 'Taxable' }, { key: 'tax', label: 'Tax' }, { key: 'total', label: 'Total' }])}><Download className="h-4 w-4" /> CSV</button>
+      <HsnSummary rows={hsn} digits={q.data.hsnDigits} from={from} to={to} />
+    </div>
+  );
+}
+
+function HsnSummary({ rows, digits, from, to }: { rows: any[]; digits: number; from: string; to: string }) {
+  const [kind, setKind] = useState<'B2B' | 'B2C'>('B2B');
+  const list = rows.filter((r) => r.kind === kind);
+  const bad = rows.filter((r) => r.warning);
+  const sum = (k: string) => list.reduce((s, r) => s + (r[k] ?? 0), 0);
+  const csvCols = [
+    { key: 'hsn', label: 'HSN' },
+    { key: 'description', label: 'Description' },
+    { key: 'uqc', label: 'UQC' },
+    { key: 'qty', label: 'Total Quantity' },
+    { key: 'value', label: 'Total Value' },
+    { key: 'rate', label: 'Rate' },
+    { key: 'taxable', label: 'Taxable Value' },
+    { key: 'igst', label: 'Integrated Tax Amount' },
+    { key: 'cgst', label: 'Central Tax Amount' },
+    { key: 'sgst', label: 'State/UT Tax Amount' },
+    { key: 'cess', label: 'Cess Amount' },
+  ];
+  return (
+    <div className="card overflow-x-auto">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
+        <div>
+          <h3 className="text-sm font-semibold">HSN summary — GSTR-1 Table 12</h3>
+          <p className="text-[11px] text-slate-500">B2B = customer has GSTIN · B2C = unregistered · minimum {digits}-digit HSN (Settings → Invoice)</p>
         </div>
-        <table className="w-full min-w-[600px]">
-          <thead><tr><th className="th">HSN</th><th className="th">Unit</th><th className="th text-right">Qty</th><th className="th text-right">Rate</th><th className="th text-right">Taxable</th><th className="th text-right">Tax</th><th className="th text-right">Total</th></tr></thead>
-          <tbody>
-            {hsn.map((r: any, i: number) => (
-              <tr key={i}><td className="td">{r.hsn}</td><td className="td">{r.unit}</td><td className="td text-right">{r.qty}</td><td className="td text-right">{r.rate}%</td><td className="td text-right"><Money v={r.taxable} /></td><td className="td text-right"><Money v={r.tax} /></td><td className="td text-right"><Money v={r.total} /></td></tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="flex items-center gap-2">
+          {(['B2B', 'B2C'] as const).map((k) => (
+            <button key={k} className={k === kind ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'} onClick={() => setKind(k)}>
+              {k} ({rows.filter((r) => r.kind === k).length})
+            </button>
+          ))}
+          <button className="btn-secondary btn-sm" disabled={!list.length} onClick={() => downloadCsv(`hsn_${kind.toLowerCase()}_${from}_${to}.csv`, list.map((r) => ({ ...r, cess: 0 })), csvCols)}>
+            <Download className="h-4 w-4" /> CSV
+          </button>
+        </div>
       </div>
+      {!!bad.length && (
+        <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">
+          ⚠ {bad.length} row(s) have a missing or short HSN/SAC — GST portal will not accept them. Fix the HSN in Items and in those invoices.
+        </div>
+      )}
+      <table className="w-full min-w-[900px]">
+        <thead>
+          <tr><th className="th">HSN</th><th className="th">Description</th><th className="th">UQC</th><th className="th text-right">Qty</th><th className="th text-right">Rate</th><th className="th text-right">Taxable</th><th className="th text-right">IGST</th><th className="th text-right">CGST</th><th className="th text-right">SGST</th><th className="th text-right">Total value</th></tr>
+        </thead>
+        <tbody>
+          {list.map((r, i) => (
+            <tr key={i} className={r.warning ? 'bg-amber-50/60' : ''}>
+              <td className="td font-medium">{r.hsn || '—'}{r.warning && <div className="text-[10px] text-amber-700">{r.warning}</div>}</td>
+              <td className="td max-w-[220px] truncate">{r.description}</td>
+              <td className="td">{r.uqc}</td>
+              <td className="td text-right">{r.qty}</td>
+              <td className="td text-right">{r.rate}%</td>
+              <td className="td text-right"><Money v={r.taxable} /></td>
+              <td className="td text-right"><Money v={r.igst} /></td>
+              <td className="td text-right"><Money v={r.cgst} /></td>
+              <td className="td text-right"><Money v={r.sgst} /></td>
+              <td className="td text-right font-semibold"><Money v={r.value} /></td>
+            </tr>
+          ))}
+          {!!list.length && (
+            <tr className="bg-slate-50 font-bold">
+              <td className="td" colSpan={5}>Total {kind}</td>
+              <td className="td text-right"><Money v={sum('taxable')} /></td><td className="td text-right"><Money v={sum('igst')} /></td><td className="td text-right"><Money v={sum('cgst')} /></td><td className="td text-right"><Money v={sum('sgst')} /></td><td className="td text-right"><Money v={sum('value')} /></td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+      {!list.length && <div className="p-6 text-center text-sm text-slate-500">No {kind} sales in this period</div>}
     </div>
   );
 }

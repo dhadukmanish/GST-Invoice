@@ -149,6 +149,7 @@ export async function saveInvoice(tenantId: string, userId: string, input: Invoi
         rate: l.rate,
         discountPct: l.discountPct,
         gstRate: l.gstRate,
+        stitches: l.stitches ?? 0,
         taxable: res.lines[i].taxable,
         taxAmount: res.lines[i].taxAmount,
         total: res.lines[i].total,
@@ -226,7 +227,7 @@ export async function printData(tenantId: string, inv: Awaited<ReturnType<typeof
       shipTo: inv.shipTo,
       extra,
     },
-    lines: inv.lines.map((l) => ({ name: l.name, description: l.description, hsn: l.hsn, unit: l.unit, qty: l.qty, rate: l.rate, discountPct: l.discountPct, gstRate: l.gstRate, taxable: l.taxable, taxAmount: l.taxAmount, total: l.total })),
+    lines: inv.lines.map((l) => ({ name: l.name, description: l.description, hsn: l.hsn, unit: l.unit, qty: l.qty, rate: l.rate, discountPct: l.discountPct, gstRate: l.gstRate, stitches: l.stitches, taxable: l.taxable, taxAmount: l.taxAmount, total: l.total })),
   };
 }
 

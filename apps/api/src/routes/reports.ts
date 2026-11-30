@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { sql as dsql } from 'drizzle-orm';
-import { addDays, todayIST } from '@gst/shared';
+import { addDays, hsnWarning, isService, todayIST, toUqc } from '@gst/shared';
+import { getInvoiceSettings } from '../services/settings';
 import { db } from '../db/client';
 
 const range = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) });
@@ -58,13 +59,25 @@ export default async function reportRoutes(app: FastifyInstance) {
       FROM invoice_lines l JOIN invoices i ON i.id=l.invoice_id
       WHERE i.tenant_id=${t} AND i.invoice_date BETWEEN ${q.from} AND ${q.to} AND i.status<>'cancelled'
       GROUP BY 1,2 ORDER BY 2,1`);
-    const hsn = await db.execute(dsql`SELECT coalesce(nullif(l.hsn,''),'—') hsn, max(l.unit) unit, l.gst_rate::float rate, sum(l.qty)::float qty, sum(l.taxable)::float taxable, sum(l.tax_amount)::float tax, sum(l.total)::float total
+    // GSTR-1 Table 12: HSN summary, separately for B2B (customer has GSTIN) and B2C.
+    const hsnRows = await db.execute<{ kind: string; hsn: string; unit: string; description: string; rate: number; qty: number; value: number; taxable: number; igst: number; cgst: number; sgst: number; tax: number; total: number }>(dsql`
+      SELECT CASE WHEN coalesce(i.customer->>'gstin','')<>'' THEN 'B2B' ELSE 'B2C' END kind,
+        coalesce(nullif(l.hsn,''),'') hsn, upper(coalesce(nullif(l.unit,''),'OTH')) unit, max(l.name) description, l.gst_rate::float rate,
+        sum(l.qty)::float qty, sum(l.total)::float value, sum(l.taxable)::float taxable,
+        sum(CASE WHEN i.is_interstate THEN l.tax_amount ELSE 0 END)::float igst,
+        sum(CASE WHEN i.is_interstate THEN 0 ELSE round(l.tax_amount/2, 2) END)::float cgst,
+        sum(CASE WHEN i.is_interstate THEN 0 ELSE l.tax_amount - round(l.tax_amount/2, 2) END)::float sgst,
+        sum(l.tax_amount)::float tax, sum(l.total)::float total
       FROM invoice_lines l JOIN invoices i ON i.id=l.invoice_id
       WHERE i.tenant_id=${t} AND i.invoice_date BETWEEN ${q.from} AND ${q.to} AND i.status<>'cancelled'
-      GROUP BY 1,3 ORDER BY 1,3`);
+      GROUP BY 1,2,3,5 ORDER BY 1,2,5`);
+    const s = await getInvoiceSettings(t);
+    const minDigits = (s.hsnDigits === 6 ? 6 : 4) as 4 | 6;
+    // Services (SAC 99…) go to the portal with UQC NA and quantity 0.
+    const hsn = hsnRows.map((r) => ({ ...r, ...(isService(r.hsn) ? { uqc: 'NA', qty: 0 } : { uqc: toUqc(r.unit) }), warning: hsnWarning(r.hsn, minDigits) }));
     const [tot] = await db.execute(dsql`SELECT count(*)::int invoices, coalesce(sum(taxable),0)::float taxable, coalesce(sum(cgst),0)::float cgst, coalesce(sum(sgst),0)::float sgst, coalesce(sum(igst),0)::float igst, coalesce(sum(total),0)::float total
       FROM invoices WHERE tenant_id=${t} AND invoice_date BETWEEN ${q.from} AND ${q.to} AND status<>'cancelled'`);
-    return { byRate, hsn, totals: tot };
+    return { byRate, hsn, hsnDigits: minDigits, totals: tot };
   });
 
   /** Outstanding by customer with ageing buckets (days past invoice date). */

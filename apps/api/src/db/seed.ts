@@ -56,7 +56,7 @@ if (process.env.SEED_DEMO === 'true') {
       ])
       .returning();
     const today = todayIST();
-    const line = (i: number, qty: number) => ({ itemId: items[i].id, name: items[i].name, description: '', hsn: items[i].hsn, unit: items[i].unit, qty, rate: items[i].rate, discountPct: 0, gstRate: items[i].gstRate });
+    const line = (i: number, qty: number) => ({ itemId: items[i].id, name: items[i].name, description: '', hsn: items[i].hsn, unit: items[i].unit, qty, rate: items[i].rate, discountPct: 0, gstRate: items[i].gstRate, stitches: 0 });
     const base = { invoiceNo: '', priceIncludesTax: false, discount: 0, notes: '', shipTo: '', extra: {} };
     await saveInvoice(t.id, admin.id, { ...base, invoiceDate: addDays(today, -20), dueDate: addDays(today, -5), customerId: custs[0].id, placeOfSupply: '24', lines: [line(0, 2), line(2, 10)], payment: { amount: 5000, mode: 'UPI', reference: 'UPI-872341' } });
     await saveInvoice(t.id, admin.id, { ...base, invoiceDate: addDays(today, -7), dueDate: addDays(today, 8), customerId: custs[1].id, placeOfSupply: '27', lines: [line(1, 1), line(4, 1)] });

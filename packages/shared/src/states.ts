@@ -49,5 +49,5 @@ export const stateFromGstin = (gstin?: string | null) => {
 };
 
 export const GST_RATES = [0, 0.25, 3, 5, 12, 18, 28];
-export const UNITS = ['PCS', 'NOS', 'KG', 'GM', 'LTR', 'MTR', 'BOX', 'PACK', 'SET', 'DOZ', 'PAIR', 'BAG', 'HRS', 'JOB', 'SQFT'];
+export const UNITS = ['PCS', 'NOS', 'KG', 'GM', 'LTR', 'MTR', 'BOX', 'PACK', 'SET', 'DOZ', 'PAIR', 'BAG', 'HRS', 'JOB', 'SQFT', 'SAREE', 'TAKA', 'ROLL', 'BALE', 'YDS', 'STITCH'];
 export const PAYMENT_MODES = ['Cash', 'UPI', 'Bank', 'Card', 'Cheque', 'Other'] as const;

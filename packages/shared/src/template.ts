@@ -160,6 +160,7 @@ export interface PrintLine {
   rate: number;
   discountPct?: number;
   gstRate: number;
+  stitches?: number;
   taxable: number;
   taxAmount: number;
   total: number;
@@ -238,10 +239,10 @@ function renderPage(d: PrintData, cfg: TemplateConfig): string {
 
   const cols: { h: string; align: string; w?: string; cell: (l: PrintLine, i: number) => string }[] = [
     { h: '#', align: 'center', w: '24px', cell: (_l, i) => String(i + 1) },
-    { h: 'Item / Description', align: 'left', cell: (l) => `<b>${esc(l.name)}</b>${l.description ? `<div class="muted">${nl(l.description)}</div>` : ''}` },
+    { h: 'Item / Description', align: 'left', cell: (l) => `<b>${esc(l.name)}</b>${(l.stitches ?? 0) > 0 ? `<div class="muted">${Number(l.stitches).toLocaleString('en-IN')} stitches · rate per 1,000</div>` : ''}${l.description ? `<div class="muted">${nl(l.description)}</div>` : ''}` },
   ];
   if (S.hsn) cols.push({ h: 'HSN/SAC', align: 'center', cell: (l) => esc(l.hsn) });
-  cols.push({ h: 'Qty', align: 'right', cell: (l) => `${qtyFmt(l.qty)}${S.unit && l.unit ? ` <span class="muted">${esc(l.unit)}</span>` : ''}` });
+  cols.push({ h: 'Qty', align: 'right', cell: (l) => `${qtyFmt(l.qty)}${S.unit && l.unit ? ` <span class="muted">${esc(l.unit === 'STITCH' ? 'PCS' : l.unit)}</span>` : ''}` });
   cols.push({ h: inv.priceIncludesTax ? 'Rate (incl.)' : 'Rate', align: 'right', cell: (l) => amt(l.rate) });
   if (anyDisc) cols.push({ h: 'Disc %', align: 'right', cell: (l) => (l.discountPct ? `${l.discountPct}` : '') });
   cols.push({ h: 'Taxable', align: 'right', cell: (l) => amt(l.taxable) });
@@ -430,7 +431,7 @@ ${S.companyAddress ? `${addressBlock(c)}<br>` : ''}${S.companyContact && c.phone
 <table class="m"><tr><td>No: <b>${esc(inv.invoiceNo)}</b></td><td class="r">${fmtDate(inv.invoiceDate)}</td></tr></table>
 <div class="m">To: <b>${esc(cu.name)}</b>${cu.gstin ? `<br>GSTIN: ${esc(cu.gstin)}` : ''}${S.customerContact && cu.phone ? `<br>Ph: ${esc(cu.phone)}` : ''}</div>
 <hr><table><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amt</th></tr></thead><tbody>
-${lines.map((l) => `<tr><td colspan="4">${esc(l.name)} <span class="m">(${l.gstRate}%)</span></td></tr><tr><td></td><td class="r">${qtyFmt(l.qty)}</td><td class="r">${amt(l.rate)}</td><td class="r">${amt(l.total)}</td></tr>`).join('')}
+${lines.map((l) => `<tr><td colspan="4">${esc(l.name)} <span class="m">(${l.gstRate}%${(l.stitches ?? 0) > 0 ? ` · ${l.stitches} st.` : ''})</span></td></tr><tr><td></td><td class="r">${qtyFmt(l.qty)}</td><td class="r">${amt(l.rate)}</td><td class="r">${amt(l.total)}</td></tr>`).join('')}
 </tbody></table><hr><table>
 ${row('Taxable', amt(inv.taxable))}${inv.discount > 0 ? row('Discount', `-${amt(inv.discount)}`) : ''}${inv.isInterstate ? row('IGST', amt(inv.igst)) : row('CGST', amt(inv.cgst)) + row('SGST', amt(inv.sgst))}
 ${Math.abs(inv.roundOff) > 0.004 ? row('Round Off', amt(inv.roundOff)) : ''}${row('TOTAL', money(inv.total), true)}

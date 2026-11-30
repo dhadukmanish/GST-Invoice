@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Save, Trash2 } from 'lucide-react';
-import { GST_RATES, PAYMENT_MODES, STATES, addDays, calcInvoice, money, stateName, todayIST } from '@gst/shared';
+import { GST_RATES, PAYMENT_MODES, STATES, STITCH_UNIT, addDays, calcInvoice, fmtDate, hsnWarning, money, stateName, todayIST } from '@gst/shared';
 import { api, errText } from '@/lib/api';
 import { useCompany, useCustomers, useInvoiceSettings, useItems, type Customer, type Item } from '@/lib/hooks';
 import { toast } from '@/lib/store';
@@ -20,9 +20,11 @@ interface Line {
   rate: string;
   discountPct: string;
   gstRate: number;
+  stitches: string;
+  lastRate?: string;
 }
 const newKey = () => Math.random().toString(36).slice(2);
-const blankLine = (gst = 18): Line => ({ key: newKey(), itemId: null, name: '', description: '', hsn: '', unit: '', qty: '1', rate: '', discountPct: '', gstRate: gst });
+const blankLine = (gst = 18): Line => ({ key: newKey(), itemId: null, name: '', description: '', hsn: '', unit: '', qty: '1', rate: '', discountPct: '', gstRate: gst, stitches: '' });
 
 export default function InvoiceForm() {
   const { id } = useParams();
@@ -64,7 +66,7 @@ export default function InvoiceForm() {
         shipTo: inv.shipTo,
         extra: inv.extra ?? {},
       });
-      setLines(inv.lines.map((l: any) => ({ key: newKey(), itemId: l.itemId, name: l.name, description: l.description, hsn: l.hsn, unit: l.unit, qty: String(l.qty), rate: String(l.rate), discountPct: l.discountPct ? String(l.discountPct) : '', gstRate: l.gstRate })));
+      setLines(inv.lines.map((l: any) => ({ key: newKey(), itemId: l.itemId, name: l.name, description: l.description, hsn: l.hsn, unit: l.unit, qty: String(l.qty), rate: String(l.rate), discountPct: l.discountPct ? String(l.discountPct) : '', gstRate: l.gstRate, stitches: l.stitches ? String(l.stitches) : '' })));
       setShowMore(Boolean(inv.notes || inv.shipTo || inv.discount || Object.values(inv.extra ?? {}).some(Boolean)));
       setReady(true);
     } else if (settings.data) {
@@ -80,13 +82,19 @@ export default function InvoiceForm() {
     api.get<{ invoiceNo: string }>(`/api/invoices/next-no?date=${h.invoiceDate}`).then((r) => setNextNo(r.invoiceNo)).catch(() => undefined);
   }, [h.invoiceDate, editing]);
 
+  const lastRates = useQuery({
+    queryKey: ['last-rates', h.customerId],
+    queryFn: () => api.get<Record<string, { rate: number; date: string }>>(`/api/customers/${h.customerId}/last-rates`),
+    enabled: !!h.customerId,
+  });
+  const hsnDigits = (settings.data?.hsnDigits === 6 ? 6 : 4) as 4 | 6;
   const sellerState = company.data?.stateCode ?? '';
   const customer = customers.data?.find((c) => c.id === h.customerId) ?? (editing && existing.data ? { ...existing.data.customer, id: existing.data.customerId } : undefined);
   const interstate = Boolean(sellerState && h.placeOfSupply && h.placeOfSupply !== sellerState);
   const calc = useMemo(
     () =>
       calcInvoice(
-        lines.map((l) => ({ qty: Number(l.qty) || 0, rate: Number(l.rate) || 0, discountPct: Number(l.discountPct) || 0, gstRate: l.gstRate })),
+        lines.map((l) => ({ qty: Number(l.qty) || 0, rate: Number(l.rate) || 0, discountPct: Number(l.discountPct) || 0, gstRate: l.gstRate, stitches: Number(l.stitches) || 0 })),
         { discount: Number(h.discount) || 0, priceIncludesTax: h.priceIncludesTax, interstate, roundOff: settings.data?.roundOff ?? true },
       ),
     [lines, h.discount, h.priceIncludesTax, interstate, settings.data?.roundOff],
@@ -94,7 +102,21 @@ export default function InvoiceForm() {
 
   const pickCustomer = (c: Customer) => setH((p) => ({ ...p, customerId: c.id, placeOfSupply: c.stateCode || sellerState }));
   const setLine = (key: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
-  const pickItem = (key: string, it: Item) => setLine(key, { itemId: it.id, name: it.name, description: it.description, hsn: it.hsn, unit: it.unit, rate: String(it.rate), gstRate: it.gstRate });
+  /** Item picked: fill HSN, GST, unit, stitches; rate = last rate billed to this customer, else master rate. */
+  const pickItem = (key: string, it: Item) => {
+    const last = lastRates.data?.[it.id];
+    setLine(key, {
+      itemId: it.id,
+      name: it.name,
+      description: it.description,
+      hsn: it.hsn,
+      unit: it.unit,
+      rate: String(last ? last.rate : it.rate),
+      gstRate: it.gstRate,
+      stitches: it.stitches ? String(it.stitches) : '',
+      lastRate: last ? `Last rate for this party (${fmtDate(last.date)})` : undefined,
+    });
+  };
   const customFields = (settings.data?.customFields ?? []).filter((f: any) => f.enabled || h.extra[f.key]);
 
   const save = async () => {
@@ -102,6 +124,8 @@ export default function InvoiceForm() {
     const valid = lines.filter((l) => l.name.trim());
     if (!valid.length) return toast.error('Add at least one item');
     if (valid.some((l) => !(Number(l.qty) > 0))) return toast.error('Qty must be more than 0');
+    const bad = valid.filter((l) => hsnWarning(l.hsn, hsnDigits));
+    if (bad.length && !window.confirm(`HSN/SAC problem in ${bad.length} item(s):\n${bad.map((l) => `• ${l.name}: ${hsnWarning(l.hsn, hsnDigits)}`).join('\n')}\n\nGSTR-1 needs a valid HSN for every item. Save anyway?`)) return;
     setSaving(true);
     try {
       const body = {
@@ -110,7 +134,7 @@ export default function InvoiceForm() {
         dueDate: h.dueDate || null,
         discount: Number(h.discount) || 0,
         placeOfSupply: h.placeOfSupply || sellerState,
-        lines: valid.map((l) => ({ itemId: l.itemId, name: l.name.trim(), description: l.description, hsn: l.hsn, unit: l.unit, qty: Number(l.qty), rate: Number(l.rate) || 0, discountPct: Number(l.discountPct) || 0, gstRate: l.gstRate })),
+        lines: valid.map((l) => ({ itemId: l.itemId, name: l.name.trim(), description: l.description, hsn: l.hsn.trim(), unit: l.unit, qty: Number(l.qty), rate: Number(l.rate) || 0, discountPct: Number(l.discountPct) || 0, gstRate: l.gstRate, stitches: Number(l.stitches) || 0 })),
         payment: !editing && Number(pay.amount) > 0 ? { amount: Number(pay.amount), mode: pay.mode, reference: pay.reference } : null,
       };
       const r = editing ? await api.put<any>(`/api/invoices/${id}`, body) : await api.post<any>('/api/invoices', body);
@@ -228,11 +252,29 @@ export default function InvoiceForm() {
                       onCreate={(t) => setItemModal({ open: true, name: t, lineKey: l.key })}
                       createLabel="Save as new item"
                     />
-                    {(l.hsn || l.unit) && <div className="mt-0.5 px-1 text-[11px] text-slate-500">{l.hsn && `HSN ${l.hsn}`} {l.unit}</div>}
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-[11px]">
+                      <input
+                        className="w-24 rounded border border-slate-200 px-1.5 py-0.5 text-[11px]"
+                        placeholder="HSN/SAC"
+                        inputMode="numeric"
+                        value={l.hsn}
+                        onChange={(e) => setLine(l.key, { hsn: e.target.value.replace(/[^\d]/g, '') })}
+                      />
+                      {l.unit && <span className="text-slate-500">{l.unit === STITCH_UNIT ? 'per 1,000 stitches' : l.unit}</span>}
+                      {l.name && hsnWarning(l.hsn, hsnDigits) && <span className="text-amber-600">⚠ {hsnWarning(l.hsn, hsnDigits)}</span>}
+                      {l.lastRate && <span className="text-brand-700">{l.lastRate}</span>}
+                    </div>
+                    {(l.unit === STITCH_UNIT || Number(l.stitches) > 0) && (
+                      <label className="mt-1 flex items-center gap-2 whitespace-nowrap px-1 text-[11px] text-slate-600" title="Amount = qty × stitches / 1000 × rate">
+                        Stitches
+                        <input className="stitches w-24 rounded border border-slate-200 px-1.5 py-0.5 text-right text-[12px]" type="number" inputMode="numeric" value={l.stitches} onChange={(e) => setLine(l.key, { stitches: e.target.value })} />
+                        <span className="text-slate-400">rate per 1,000</span>
+                      </label>
+                    )}
                   </div>
                   <div className="grid grid-cols-4 gap-2 md:contents">
                     <label className="md:block"><span className="label md:hidden">Qty</span><input className="input text-right" type="number" inputMode="decimal" value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} /></label>
-                    <label><span className="label md:hidden">Rate</span><input className="input text-right" type="number" inputMode="decimal" value={l.rate} onChange={(e) => setLine(l.key, { rate: e.target.value })} /></label>
+                    <label><span className="label md:hidden">Rate</span><input className="input text-right" type="number" inputMode="decimal" value={l.rate} onChange={(e) => setLine(l.key, { rate: e.target.value, lastRate: undefined })} /></label>
                     <label><span className="label md:hidden">Disc %</span><input className="input text-right" type="number" inputMode="decimal" value={l.discountPct} placeholder="0" onChange={(e) => setLine(l.key, { discountPct: e.target.value })} /></label>
                     <label>
                       <span className="label md:hidden">GST</span>

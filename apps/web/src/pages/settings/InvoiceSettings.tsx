@@ -33,6 +33,13 @@ export default function InvoiceSettings() {
           <Field label="Default GST rate">
             <select className="input" value={f.defaultGstRate} onChange={(e) => set('defaultGstRate', Number(e.target.value))}>{GST_RATES.map((r) => <option key={r} value={r}>{r}%</option>)}</select>
           </Field>
+          <Field label="HSN digits (GSTR-1)" hint="Turnover up to ₹5 crore: 4 digits · above ₹5 crore: 6 digits">
+            <select className="input" value={f.hsnDigits ?? 4} onChange={(e) => set('hsnDigits', Number(e.target.value))}>
+              <option value={4}>4 digits (turnover up to ₹5 crore)</option>
+              <option value={6}>6 digits (turnover above ₹5 crore)</option>
+            </select>
+          </Field>
+          <div />
           <Switch checked={f.roundOff} onChange={(v) => set('roundOff', v)} label="Round off total to nearest rupee" />
           <Switch checked={f.priceIncludesTax} onChange={(v) => set('priceIncludesTax', v)} label="Rates include GST by default" hint="Common for retail / MRP pricing" />
         </div>

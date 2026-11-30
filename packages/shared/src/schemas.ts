@@ -29,6 +29,7 @@ export const itemSchema = z.object({
   unit: optStr(12),
   rate: money.default(0),
   gstRate: z.coerce.number().min(0).max(100).default(18),
+  stitches: z.coerce.number().min(0).max(1e9).optional().default(0),
   description: optStr(300),
   isActive: z.boolean().optional().default(true),
 });
@@ -44,6 +45,7 @@ export const invoiceLineSchema = z.object({
   rate: money,
   discountPct: z.coerce.number().min(0).max(100).optional().default(0),
   gstRate: z.coerce.number().min(0).max(100),
+  stitches: z.coerce.number().min(0).max(1e9).optional().default(0),
 });
 
 export const invoiceSchema = z.object({
@@ -110,6 +112,8 @@ export const invoiceSettingsSchema = z.object({
   roundOff: z.boolean().default(true),
   priceIncludesTax: z.boolean().default(false),
   defaultGstRate: z.coerce.number().min(0).max(100).default(18),
+  /** Minimum HSN digits for GSTR-1: 4 (turnover up to ₹5 crore) or 6 (above). */
+  hsnDigits: z.coerce.number().refine((v) => v === 4 || v === 6).default(4),
   customFields: z.array(customFieldSchema).max(8).default([]),
 });
 export type InvoiceSettings = z.infer<typeof invoiceSettingsSchema>;
