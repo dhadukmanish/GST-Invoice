@@ -73,15 +73,21 @@ export const invoiceSchema = z.object({
 });
 export type InvoiceInput = z.infer<typeof invoiceSchema>;
 
-export const paymentSchema = z.object({
-  invoiceId: z.string().uuid(),
-  paymentDate: isoDate,
-  amount: z.coerce.number().positive('Amount must be more than 0').max(1e11),
-  mode: str(20).default('Cash'),
-  reference: optStr(100),
-  notes: optStr(300),
-  sendWhatsapp: z.boolean().optional().default(false),
-});
+export const paymentSchema = z
+  .object({
+    invoiceId: z.string().uuid(),
+    paymentDate: isoDate,
+    amount: z.coerce.number().min(0).max(1e11),
+    /** Settlement deductions — they reduce the balance but are not money received. */
+    kasar: z.coerce.number().min(0).max(1e11).optional().default(0),
+    claim: z.coerce.number().min(0).max(1e11).optional().default(0),
+    tds: z.coerce.number().min(0).max(1e11).optional().default(0),
+    mode: str(20).default('Cash'),
+    reference: optStr(100),
+    notes: optStr(300),
+    sendWhatsapp: z.boolean().optional().default(false),
+  })
+  .refine((p) => p.amount + p.kasar + p.claim + p.tds > 0, { message: 'Enter the amount received (or kasar / claim / TDS)', path: ['amount'] });
 export type PaymentInput = z.infer<typeof paymentSchema>;
 
 export const companySchema = z.object({
@@ -227,9 +233,11 @@ export const featuresSchema = z.object({
   stitches: z.boolean().default(false),
   takaLot: z.boolean().default(false),
   wastage: z.boolean().default(false),
+  /** Kasar (settlement discount), claim / shortage and TDS on payments. */
+  kasarTds: z.boolean().default(false),
   /** Pending job-work stock alerts (days since inward). */
   alertDays1: z.coerce.number().int().min(1).max(1000).default(90),
   alertDays2: z.coerce.number().int().min(1).max(1000).default(180),
 });
 export type Features = z.infer<typeof featuresSchema>;
-export const DEFAULT_FEATURES: Features = { billingStyle: 'direct', brokers: false, stitches: false, takaLot: false, wastage: false, alertDays1: 90, alertDays2: 180 };
+export const DEFAULT_FEATURES: Features = { billingStyle: 'direct', brokers: false, stitches: false, takaLot: false, wastage: false, kasarTds: false, alertDays1: 90, alertDays2: 180 };

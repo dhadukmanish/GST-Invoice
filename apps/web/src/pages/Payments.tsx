@@ -15,6 +15,7 @@ export default function Payments() {
   const list = useQuery({ queryKey: ['payments', from, to, mode, q], queryFn: () => api.get<any[]>(`/api/payments${qs({ from, to, mode, q })}`) });
   const rows = list.data ?? [];
   const total = rows.reduce((s, r) => s + r.amount, 0);
+  const dedTot = (k: 'kasar' | 'claim' | 'tds') => rows.reduce((s, r) => s + (r[k] ?? 0), 0);
   const byMode = PAYMENT_MODES.map((m) => ({ m, v: rows.filter((r) => r.mode === m).reduce((s, r) => s + r.amount, 0) })).filter((x) => x.v > 0);
   return (
     <div>
@@ -23,7 +24,7 @@ export default function Payments() {
         subtitle={`${rows.length} payment(s) · ${money(total)}`}
         actions={
           <>
-            <button className="btn-secondary" disabled={!rows.length} onClick={() => downloadCsv('payments.csv', rows, [{ key: 'paymentDate', label: 'Date' }, { key: 'invoiceNo', label: 'Invoice' }, { key: 'customerName', label: 'Customer' }, { key: 'mode', label: 'Mode' }, { key: 'reference', label: 'Reference' }, { key: 'amount', label: 'Amount' }])}>
+            <button className="btn-secondary" disabled={!rows.length} onClick={() => downloadCsv('payments.csv', rows, [{ key: 'paymentDate', label: 'Date' }, { key: 'invoiceNo', label: 'Invoice' }, { key: 'customerName', label: 'Customer' }, { key: 'mode', label: 'Mode' }, { key: 'reference', label: 'Reference' }, { key: 'amount', label: 'Amount' }, { key: 'kasar', label: 'Kasar' }, { key: 'claim', label: 'Claim' }, { key: 'tds', label: 'TDS' }])}>
               <Download className="h-4 w-4" /> <span className="hidden sm:inline">Export</span>
             </button>
             <Link to="/invoices?status=due" className="btn-primary"><IndianRupee className="h-4 w-4" /> Receive</Link>
@@ -39,9 +40,10 @@ export default function Payments() {
         </select>
         <SearchBox value={q} onChange={setQ} placeholder="Customer / invoice / ref" className="sm:w-64" />
       </div>
-      {!!byMode.length && (
+      {(!!byMode.length || dedTot('kasar') + dedTot('claim') + dedTot('tds') > 0) && (
         <div className="mb-3 flex flex-wrap gap-2">
-          {byMode.map((x) => <span key={x.m} className="rounded-full bg-white px-3 py-1 text-xs ring-1 ring-line">{x.m}: <b>{money(x.v)}</b></span>)}
+          {byMode.map((x) => <span key={x.m} className="rounded bg-white px-2.5 py-1 text-xs shadow-fluent">{x.m}: <b>{money(x.v)}</b></span>)}
+          {(['kasar', 'claim', 'tds'] as const).filter((k) => dedTot(k) > 0).map((k) => <span key={k} className="rounded bg-slate-200 px-2.5 py-1 text-xs">{k === 'kasar' ? 'Kasar' : k === 'claim' ? 'Claim' : 'TDS'}: <b>{money(dedTot(k))}</b></span>)}
         </div>
       )}
       {list.isLoading ? (
@@ -56,7 +58,10 @@ export default function Payments() {
                 <div className="truncate font-semibold">{p.customerName}</div>
                 <div className="truncate text-xs text-slate-500">{fmtDate(p.paymentDate, true)} · {p.invoiceNo} · {p.mode}{p.reference && ` · ${p.reference}`}</div>
               </div>
-              <Money v={p.amount} className="font-semibold text-green-700" />
+              <div className="text-right">
+                <Money v={p.amount} className="font-semibold text-[#0E700E]" />
+                {(p.kasar > 0 || p.claim > 0 || p.tds > 0) && <div className="text-[11px] text-slate-500">+ {money(p.kasar + p.claim + p.tds)} kasar/claim/TDS</div>}
+              </div>
             </Link>
           ))}
         </div>

@@ -71,7 +71,12 @@ export default async function masterRoutes(app: FastifyInstance) {
       SELECT invoice_date::text date, 'Invoice' type, invoice_no ref, id::text ref_id, total::float debit, 0::float credit, status note, created_at
         FROM invoices WHERE tenant_id=${t} AND customer_id=${id} AND status<>'cancelled'
       UNION ALL
-      SELECT p.payment_date::text, 'Payment', i.invoice_no, i.id::text, 0, p.amount::float, p.mode || CASE WHEN p.reference<>'' THEN ' · ' || p.reference ELSE '' END, p.created_at
+      SELECT p.payment_date::text, 'Payment', i.invoice_no, i.id::text, 0, (p.amount + p.kasar + p.claim + p.tds)::float,
+        concat_ws(' · ', CASE WHEN p.amount > 0 THEN p.mode || ' ' || to_char(p.amount, 'FM99999999990.00') END,
+          CASE WHEN p.kasar > 0 THEN 'Kasar ' || to_char(p.kasar, 'FM99999999990.00') END,
+          CASE WHEN p.claim > 0 THEN 'Claim ' || to_char(p.claim, 'FM99999999990.00') END,
+          CASE WHEN p.tds > 0 THEN 'TDS ' || to_char(p.tds, 'FM99999999990.00') END,
+          nullif(p.reference, '')), p.created_at
         FROM payments p JOIN invoices i ON i.id=p.invoice_id WHERE p.tenant_id=${t} AND p.customer_id=${id}
       ORDER BY 1, 7`);
     let bal = c.openingBalance;

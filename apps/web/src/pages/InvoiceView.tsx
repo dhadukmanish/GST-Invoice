@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Ban, CheckCircle2, Copy, Download, IndianRupee, Link2, MessageCircle, MoreVertical, Pencil, Printer, Trash2 } from 'lucide-react';
+import { Ban, CheckCircle2, Copy, CopyPlus, Download, IndianRupee, Link2, MessageCircle, MoreVertical, Pencil, Printer, Trash2 } from 'lucide-react';
 import { fmtDate, money, renderInvoiceHtml, resolveTemplate, type PrintData } from '@gst/shared';
 import { api, errText, useSave } from '@/lib/api';
 import { downloadBlob, htmlToPdf, printHtml } from '@/lib/pdf';
@@ -86,8 +86,9 @@ export default function InvoiceView() {
             {menu && (
               <>
                 <div className="fixed inset-0 z-30" onClick={() => setMenu(false)} />
-                <div className="absolute right-0 z-40 mt-1 w-52 rounded-xl border border-line bg-white py-1 text-sm shadow-lg">
+                <div className="absolute right-0 z-40 mt-1 w-56 rounded-lg bg-white py-1 text-sm shadow-fluent28">
                   {!cancelled && <button className="flex w-full items-center gap-2 px-3 py-2 hover:bg-slate-50" onClick={() => nav(`/invoices/${id}/edit`)}><Pencil className="h-4 w-4" /> Edit</button>}
+                  <button className="flex w-full items-center gap-2 px-3 py-2 hover:bg-slate-50" onClick={() => nav(`/invoices/new?clone=${id}`)}><CopyPlus className="h-4 w-4" /> Duplicate as new bill</button>
                   <button className="flex w-full items-center gap-2 px-3 py-2 hover:bg-slate-50" onClick={() => { navigator.clipboard?.writeText(d.publicUrl); toast.success('Customer link copied'); setMenu(false); }}><Link2 className="h-4 w-4" /> Copy customer link</button>
                   <button className="flex w-full items-center gap-2 px-3 py-2 hover:bg-slate-50" onClick={() => window.open(d.publicUrl, '_blank')}><Copy className="h-4 w-4" /> Open customer view</button>
                   {!cancelled && <button className="flex w-full items-center gap-2 px-3 py-2 text-amber-700 hover:bg-amber-50" onClick={() => { setConfirm('cancel'); setMenu(false); }}><Ban className="h-4 w-4" /> Cancel invoice</button>}
@@ -115,7 +116,8 @@ export default function InvoiceView() {
         <div className="space-y-4">
           <div className="card p-4 text-sm">
             <div className="flex justify-between py-1"><span className="text-slate-500">Total</span><Money v={d.total} className="font-bold" /></div>
-            <div className="flex justify-between py-1"><span className="text-slate-500">Received</span><Money v={d.paid} className="text-green-700" /></div>
+            <div className="flex justify-between py-1"><span className="text-slate-500">Received</span><Money v={d.paid} className="text-[#0E700E]" /></div>
+            {d.deductions > 0 && <div className="flex justify-between py-1"><span className="text-slate-500">Kasar / Claim / TDS</span><Money v={d.deductions} /></div>}
             <div className="flex justify-between border-t border-line py-1 pt-2"><span className="font-semibold">Balance</span><Money v={d.balance} className={d.balance > 0 ? 'font-bold text-red-600' : 'font-bold'} /></div>
           </div>
           <div className="card">
@@ -125,7 +127,10 @@ export default function InvoiceView() {
                 {d.payments.map((p: any) => (
                   <div key={p.id} className="flex items-center gap-2 px-4 py-2.5 text-sm">
                     <div className="flex-1">
-                      <div className="font-medium"><Money v={p.amount} /> · {p.mode}</div>
+                      <div className="font-medium">{p.amount > 0 && <><Money v={p.amount} /> · {p.mode}</>}{p.amount <= 0 && 'Settlement'}</div>
+                      {(p.kasar > 0 || p.claim > 0 || p.tds > 0) && (
+                        <div className="text-xs text-slate-600">{[p.kasar > 0 && `Kasar ${money(p.kasar)}`, p.claim > 0 && `Claim ${money(p.claim)}`, p.tds > 0 && `TDS ${money(p.tds)}`].filter(Boolean).join(' · ')}</div>
+                      )}
                       <div className="text-xs text-slate-500">{fmtDate(p.paymentDate, true)}{p.reference && ` · ${p.reference}`}</div>
                     </div>
                     <button className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600" onClick={() => setConfirm({ payment: p.id })} aria-label="Delete payment"><Trash2 className="h-4 w-4" /></button>

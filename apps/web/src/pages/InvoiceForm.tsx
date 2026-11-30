@@ -116,6 +116,33 @@ export default function InvoiceForm() {
       dueDate: !editing && c.creditDays > 0 ? addDays(p.invoiceDate, c.creditDays) : p.dueDate,
     }));
 
+  // Duplicate a bill (?clone=id): same party, items, rates and notes; new number and today's date.
+  useEffect(() => {
+    const cloneId = sp.get('clone');
+    if (editing || draftDone || !cloneId || !ready || !customers.data) return;
+    setDraftDone(true);
+    api
+      .get<any>(`/api/invoices/${cloneId}`)
+      .then((inv) => {
+        const c = customers.data!.find((x) => x.id === inv.customerId);
+        if (c) pickCustomer(c);
+        setH((p) => ({
+          ...p,
+          placeOfSupply: inv.placeOfSupply,
+          brokerId: inv.brokerId ?? p.brokerId,
+          priceIncludesTax: inv.priceIncludesTax,
+          discount: inv.discount ? String(inv.discount) : '',
+          notes: inv.notes,
+          shipTo: inv.shipTo,
+          extra: inv.extra ?? {},
+        }));
+        setLines(inv.lines.map((l: any) => ({ key: newKey(), itemId: l.itemId, name: l.name, description: l.description, hsn: l.hsn, unit: l.unit, qty: String(l.qty), rate: String(l.rate), discountPct: l.discountPct ? String(l.discountPct) : '', gstRate: l.gstRate, stitches: l.stitches ? String(l.stitches) : '' })));
+        setShowMore(Boolean(inv.notes || inv.shipTo || inv.discount));
+        toast.info(`Copied from ${inv.invoiceNo} — check qty and date, then save`);
+      })
+      .catch((e) => toast.error(errText(e)));
+  }, [sp, editing, draftDone, ready, customers.data]);
+
   // New invoice from challans (?challans=id1,id2): party, broker and lines come from the challans.
   useEffect(() => {
     const ids = sp.get('challans');

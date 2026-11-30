@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { AlertCircle, ArrowRight, Plus } from 'lucide-react';
+import { AlertCircle, ArrowRight } from 'lucide-react';
 import { fmtDate, money } from '@gst/shared';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/store';
@@ -27,7 +27,6 @@ export default function Dashboard() {
           <h2 className="text-lg font-bold">Good {hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}{session?.user.name ? `, ${session.user.name.split(' ')[0]}` : ''}</h2>
           <p className="text-sm text-slate-500">Here's your business today.</p>
         </div>
-        <Link to="/invoices/new" className="btn-primary hidden sm:inline-flex"><Plus className="h-4 w-4" /> New Invoice</Link>
       </div>
       {q.data.jobwork && q.data.jobwork.over1 > 0 && (
         <Link to="/reports?tab=stock" className={`flex items-center gap-3 rounded-xl border p-3 text-sm ${q.data.jobwork.over2 ? 'border-red-200 bg-red-50 text-red-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>

@@ -141,6 +141,7 @@ export const invoices = pgTable(
     roundOff: amount('round_off'),
     total: amount('total'),
     paid: amount('paid'),
+    deductions: amount('deductions'),
     balance: amount('balance'),
     status: text('status').notNull().default('unpaid'), // unpaid | partial | paid | cancelled
     notes: text('notes').notNull().default(''),
@@ -200,6 +201,9 @@ export const payments = pgTable(
     customerId: uuid('customer_id').notNull(),
     paymentDate: date('payment_date').notNull(),
     amount: amount('amount'),
+    kasar: amount('kasar'),
+    claim: amount('claim'),
+    tds: amount('tds'),
     mode: text('mode').notNull().default('Cash'),
     reference: text('reference').notNull().default(''),
     notes: text('notes').notNull().default(''),

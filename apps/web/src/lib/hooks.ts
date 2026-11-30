@@ -51,6 +51,7 @@ export interface Features {
   stitches: boolean;
   takaLot: boolean;
   wastage: boolean;
+  kasarTds: boolean;
   alertDays1: number;
   alertDays2: number;
 }

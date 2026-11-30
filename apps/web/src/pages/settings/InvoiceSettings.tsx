@@ -104,6 +104,7 @@ function WorkflowSettings() {
         <Switch checked={f.stitches} onChange={(v) => set('stitches', v)} label="Stitches" hint="Stitch count on challans (embroidery)" />
         <Switch checked={f.takaLot} onChange={(v) => set('takaLot', v)} label="Taka / Lot numbers" hint="On challans" />
         <Switch checked={f.wastage} onChange={(v) => set('wastage', v)} label="Wastage / Shortage / Rejection" hint="On outward challans" />
+        <Switch checked={f.kasarTds} onChange={(v) => set('kasarTds', v)} label="Kasar / Claim / TDS on payments" hint="Settle a bill with discount, shortage claim or TDS deducted by the party" />
       </div>
       {usesChallans && (
         <div className="grid grid-cols-2 gap-3 border-t border-line pt-3">

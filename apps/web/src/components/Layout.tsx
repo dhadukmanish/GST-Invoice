@@ -88,10 +88,13 @@ function Sidebar({ nav, onNavigate, appName, sub }: { nav: typeof TENANT_NAV; on
   const loc = useLocation();
   const on = (i: NavItem) => !i.feature || (tenant && (i.feature === 'brokers' ? !!f.data?.brokers : ct[i.feature]));
   return (
-    <div className="flex h-full flex-col bg-brand-900 text-slate-300">
-      <div className="px-5 pb-4 pt-5">
-        <div className="text-lg font-extrabold tracking-tight text-white">{appName}</div>
-        <div className="truncate text-[11px] text-slate-400">{sub}</div>
+    <div className="flex h-full flex-col bg-slate-200 text-slate-700">
+      <div className="flex items-center gap-2.5 px-4 pb-3 pt-4">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-brand-600 text-sm font-bold text-white">₹</span>
+        <div className="min-w-0">
+          <div className="truncate text-[15px] font-bold text-slate-900">{appName}</div>
+          <div className="truncate text-[11px] text-slate-600">{sub}</div>
+        </div>
       </div>
       <nav className="flex-1 overflow-y-auto px-3 pb-6">
         {nav.map((g) => {
@@ -99,9 +102,16 @@ function Sidebar({ nav, onNavigate, appName, sub }: { nav: typeof TENANT_NAV; on
           if (!items.length) return null;
           return (
             <div key={g.section}>
-              <div className="mx-2 mb-1.5 mt-4 text-[10px] font-semibold uppercase tracking-[.12em] text-slate-500">{g.section}</div>
+              <div className="mx-3 mb-1 mt-4 text-[11px] font-semibold text-slate-500">{g.section}</div>
               {items.map((i) => (
-                <NavLink key={i.to} to={i.to} end={i.end} onClick={onNavigate} className={({ isActive }) => cx('my-0.5 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition', (i.to.includes('?') ? `${loc.pathname}${loc.search}`.startsWith(i.to) : isActive) ? 'bg-white/10 font-semibold text-white' : 'hover:bg-white/5 hover:text-white')}>
+                <NavLink key={i.to} to={i.to} end={i.end} onClick={onNavigate} className={({ isActive }) =>
+                    cx(
+                      'relative my-0.5 flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors',
+                      (i.to.includes('?') ? `${loc.pathname}${loc.search}`.startsWith(i.to) : isActive)
+                        ? 'bg-white font-semibold text-brand-700 shadow-fluent before:absolute before:bottom-2 before:left-0 before:top-2 before:w-[3px] before:rounded-full before:bg-brand-600'
+                        : 'hover:bg-white/60 hover:text-slate-900',
+                    )
+                  }>
                   {i.icon}
                   {i.label}
                 </NavLink>
@@ -122,7 +132,7 @@ function UserMenu() {
   if (!session) return null;
   return (
     <div className="relative">
-      <button className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-slate-600 hover:bg-slate-100" onClick={() => setOpen(!open)}>
+      <button className="flex items-center gap-2 rounded px-2 py-1 text-sm text-slate-700 hover:bg-white" onClick={() => setOpen(!open)}>
         <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-100 text-xs font-bold text-brand-700">{(session.user.name || session.user.username).slice(0, 2).toUpperCase()}</span>
         <span className="hidden max-w-[140px] truncate sm:block">{session.user.name || session.user.username}</span>
         <ChevronDown className="h-4 w-4" />
@@ -130,7 +140,7 @@ function UserMenu() {
       {open && (
         <>
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 z-40 mt-1 w-56 rounded-xl border border-line bg-white py-1 shadow-lg">
+          <div className="absolute right-0 z-40 mt-1 w-56 rounded-lg bg-white py-1 shadow-fluent28">
             <div className="border-b border-line px-3 py-2 text-xs text-slate-500">
               Signed in as <b className="text-slate-700">{session.user.username}</b>
               <div className="capitalize">{session.user.role}</div>
@@ -198,7 +208,7 @@ export function AppLayout({ admin }: { admin?: boolean }) {
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-slate-900/50" onClick={() => setDrawer(false)} />
           <div className="absolute inset-y-0 left-0 w-72 max-w-[85%] shadow-xl">
-            <button className="absolute right-2 top-4 z-10 rounded-lg p-1.5 text-slate-400 hover:text-white" onClick={() => setDrawer(false)}>
+            <button className="absolute right-2 top-4 z-10 rounded p-1.5 text-slate-500 hover:bg-white hover:text-slate-900" onClick={() => setDrawer(false)}>
               <X className="h-5 w-5" />
             </button>
             <Sidebar nav={navDef} appName={appName} sub={sub} onNavigate={() => setDrawer(false)} />
@@ -206,7 +216,7 @@ export function AppLayout({ admin }: { admin?: boolean }) {
         </div>
       )}
 
-      <div className="lg:pl-60">
+      <div className="min-h-screen bg-slate-200 lg:pl-60">
         {session?.impersonating && (
           <div className="flex flex-wrap items-center justify-center gap-2 bg-purple-700 px-4 py-2 text-center text-xs text-white">
             Viewing as client <b>{t?.businessName}</b> (support mode)
@@ -228,9 +238,9 @@ export function AppLayout({ admin }: { admin?: boolean }) {
             {session?.branding?.supportPhone ? ` — call ${String(session.branding.supportPhone)}` : ''}.
           </div>
         )}
-        <header className="sticky top-0 z-10 flex h-14 items-center justify-between gap-2 border-b border-line bg-white/95 px-3 backdrop-blur sm:px-5">
+        <header className="sticky top-0 z-10 flex h-12 items-center justify-between gap-2 bg-slate-200 px-3 sm:px-5">
           <div className="flex min-w-0 items-center gap-2">
-            <button className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden" onClick={() => setDrawer(true)} aria-label="Menu">
+            <button className="rounded p-2 text-slate-700 hover:bg-white lg:hidden" onClick={() => setDrawer(true)} aria-label="Menu">
               <Menu className="h-5 w-5" />
             </button>
             <div className="min-w-0">
@@ -247,9 +257,11 @@ export function AppLayout({ admin }: { admin?: boolean }) {
             <UserMenu />
           </div>
         </header>
-        <main className="mx-auto max-w-7xl px-3 pb-28 pt-4 sm:px-5 lg:pb-10">
-          <Outlet />
-        </main>
+        <div className="min-h-[calc(100vh-3rem)] bg-canvas lg:rounded-tl-xl">
+          <main className="mx-auto max-w-7xl px-3 pb-28 pt-4 sm:px-5 lg:pb-10">
+            <Outlet />
+          </main>
+        </div>
       </div>
 
       {!admin && !/^\/(invoices|challans)\/(new|[^/]+\/edit)/.test(loc.pathname) && <BottomNav />}
@@ -265,11 +277,11 @@ function BottomNav() {
     </NavLink>
   );
   return (
-    <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 flex items-end border-t border-line bg-white lg:hidden">
+    <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 flex items-end border-t border-slate-300 bg-slate-100 lg:hidden">
       {item('/', 'Home', <Home className="h-5 w-5" />, true)}
       {item('/invoices', 'Invoices', <FileText className="h-5 w-5" />)}
       <NavLink to="/invoices/new" className="-mt-5 flex flex-1 flex-col items-center gap-0.5 pb-2 text-[10.5px] font-semibold text-brand-700">
-        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-600 text-white shadow-lg ring-4 ring-white">
+        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-600 text-white shadow-fluent8 ring-4 ring-slate-100">
           <Plus className="h-6 w-6" />
         </span>
         New

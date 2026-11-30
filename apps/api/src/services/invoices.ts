@@ -78,7 +78,8 @@ export async function saveInvoice(tenantId: string, userId: string, input: Invoi
       if (!old) throw notFound('Invoice not found');
       if (old.status === 'cancelled') throw badRequest('A cancelled invoice cannot be edited');
       paid = old.paid;
-      if (res.total + 0.004 < paid) throw badRequest(`Total (${money(res.total)}) cannot be less than the amount already received (${money(paid)})`);
+      const settled = r2(old.paid + old.deductions);
+      if (res.total + 0.004 < settled) throw badRequest(`Total (${money(res.total)}) cannot be less than the amount already settled (${money(settled)})`);
       const invoiceNo = input.invoiceNo?.trim() || old.invoiceNo;
       await tx
         .update(schema.invoices)
@@ -99,8 +100,8 @@ export async function saveInvoice(tenantId: string, userId: string, input: Invoi
           igst: res.igst,
           roundOff: res.roundOff,
           total: res.total,
-          balance: r2(res.total - paid),
-          status: paymentStatus(res.total, paid),
+          balance: r2(res.total - paid - old.deductions),
+          status: paymentStatus(res.total, paid + old.deductions),
           notes: input.notes,
           shipTo: input.shipTo,
           extra: input.extra,
@@ -211,11 +212,21 @@ async function linkChallans(tx: Tx, tenantId: string, invoiceId: string, custome
 export async function recalcPaid(tx: Tx | typeof db, invoiceId: string) {
   const [inv] = await tx.select().from(schema.invoices).where(eq(schema.invoices.id, invoiceId));
   if (!inv) return;
-  const [{ s }] = await tx.select({ s: dsql<string>`coalesce(sum(${schema.payments.amount}),0)` }).from(schema.payments).where(eq(schema.payments.invoiceId, invoiceId));
-  const paid = r2(Number(s));
+  const [sum] = await tx
+    .select({ paid: dsql<string>`coalesce(sum(${schema.payments.amount}),0)`, ded: dsql<string>`coalesce(sum(${schema.payments.kasar} + ${schema.payments.claim} + ${schema.payments.tds}),0)` })
+    .from(schema.payments)
+    .where(eq(schema.payments.invoiceId, invoiceId));
+  const paid = r2(Number(sum.paid));
+  const deductions = r2(Number(sum.ded));
   await tx
     .update(schema.invoices)
-    .set({ paid, balance: r2(inv.total - paid), status: inv.status === 'cancelled' ? 'cancelled' : paymentStatus(inv.total, paid), updatedAt: new Date() })
+    .set({
+      paid,
+      deductions,
+      balance: inv.status === 'cancelled' ? 0 : r2(inv.total - paid - deductions),
+      status: inv.status === 'cancelled' ? 'cancelled' : paymentStatus(inv.total, paid + deductions),
+      updatedAt: new Date(),
+    })
     .where(eq(schema.invoices.id, invoiceId));
 }
 
@@ -260,6 +271,7 @@ export async function printData(tenantId: string, inv: Awaited<ReturnType<typeof
       roundOff: inv.roundOff,
       total: inv.total,
       paid: inv.paid,
+      deductions: inv.deductions,
       balance: inv.balance,
       status: inv.status,
       notes: inv.notes,

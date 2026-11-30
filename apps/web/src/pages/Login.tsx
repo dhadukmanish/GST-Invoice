@@ -36,18 +36,18 @@ export default function Login() {
 
   return (
     <div className="flex min-h-screen flex-col lg:flex-row">
-      <div className="bg-brand-900 px-6 py-8 text-white lg:flex lg:w-1/2 lg:flex-col lg:justify-center lg:px-16">
+      <div className="bg-brand-600 px-6 py-8 text-white lg:flex lg:w-1/2 lg:flex-col lg:justify-center lg:px-16">
         <div className="text-2xl font-extrabold tracking-tight lg:text-4xl">{b?.appName ?? 'GST Invoice'}</div>
-        <p className="mt-1 text-sm text-slate-300 lg:mt-3 lg:text-lg">{b?.tagline || 'Simple GST billing for small businesses — from your phone or computer.'}</p>
-        <ul className="mt-8 hidden space-y-4 text-slate-200 lg:block">
-          <li className="flex gap-3"><FileText className="h-5 w-5 text-brand-500" /> GST invoices with CGST / SGST / IGST in seconds</li>
-          <li className="flex gap-3"><IndianRupee className="h-5 w-5 text-brand-500" /> Track payments and outstanding dues</li>
-          <li className="flex gap-3"><MessageCircle className="h-5 w-5 text-brand-500" /> Send invoices & reminders on WhatsApp</li>
-          <li className="flex gap-3"><Smartphone className="h-5 w-5 text-brand-500" /> Works on mobile — no app install needed</li>
+        <p className="mt-1 text-sm text-brand-100 lg:mt-3 lg:text-lg">{b?.tagline || 'Simple GST billing for small businesses — from your phone or computer.'}</p>
+        <ul className="mt-8 hidden space-y-4 text-white lg:block">
+          <li className="flex gap-3"><FileText className="h-5 w-5 text-brand-200" /> GST invoices with CGST / SGST / IGST in seconds</li>
+          <li className="flex gap-3"><IndianRupee className="h-5 w-5 text-brand-200" /> Track payments and outstanding dues</li>
+          <li className="flex gap-3"><MessageCircle className="h-5 w-5 text-brand-200" /> Send invoices & reminders on WhatsApp</li>
+          <li className="flex gap-3"><Smartphone className="h-5 w-5 text-brand-200" /> Works on mobile — no app install needed</li>
         </ul>
       </div>
       <div className="flex flex-1 items-start justify-center px-4 py-8 lg:items-center">
-        <form onSubmit={submit} className="card w-full max-w-sm p-6 shadow-sm">
+        <form onSubmit={submit} className="card w-full max-w-sm p-6">
           <h1 className="text-xl font-bold">Sign in</h1>
           <p className="mb-5 text-sm text-slate-500">Use the username and password given to you.</p>
           <div className="space-y-3">

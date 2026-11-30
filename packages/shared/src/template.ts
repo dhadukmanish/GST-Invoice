@@ -181,6 +181,8 @@ export interface PrintInvoice {
   roundOff: number;
   total: number;
   paid?: number;
+  /** Kasar + claim + TDS settled against the invoice. */
+  deductions?: number;
   balance?: number;
   status?: string;
   notes?: string;
@@ -233,7 +235,7 @@ function renderPage(d: PrintData, cfg: TemplateConfig): string {
   const anyDisc = S.discount && lines.some((l) => (l.discountPct ?? 0) > 0);
   const logo = S.logo ? safeImg(c.logo) : '';
   const sign = safeImg(c.signature);
-  const balance = inv.balance ?? inv.total - (inv.paid ?? 0);
+  const balance = inv.balance ?? inv.total - (inv.paid ?? 0) - (inv.deductions ?? 0);
   const qr = S.upiQr && c.upiId ? upiQrSvg(c.upiId, c.name, balance > 0 ? balance : inv.total, `Invoice ${inv.invoiceNo}`) : '';
   const pageW = cfg.pageSize === 'A5' ? '148mm' : '210mm';
 
@@ -399,7 +401,7 @@ ${!minimal && !modern ? `<tr style="height:${Math.max(0, 6 - lines.length) * 18}
   <div>
     <table class="tot">${totalsRows.map(([k, v]) => `<tr><td>${k}</td><td class="r">${v}</td></tr>`).join('')}
       <tr class="grand"><td>Grand Total</td><td class="r">${money(inv.total)}</td></tr>
-      ${S.paidBalance && (inv.paid ?? 0) > 0 ? `<tr><td>Received</td><td class="r">${amt(inv.paid)}</td></tr><tr><td><b>Balance Due</b></td><td class="r"><b>${money(balance)}</b></td></tr>` : ''}
+      ${S.paidBalance && ((inv.paid ?? 0) > 0 || (inv.deductions ?? 0) > 0) ? `${(inv.paid ?? 0) > 0 ? `<tr><td>Received</td><td class="r">${amt(inv.paid)}</td></tr>` : ''}${(inv.deductions ?? 0) > 0 ? `<tr><td>Kasar / Claim / TDS</td><td class="r">${amt(inv.deductions)}</td></tr>` : ''}<tr><td><b>Balance Due</b></td><td class="r"><b>${money(balance)}</b></td></tr>` : ''}
     </table>
   </div>
 </div>
@@ -416,7 +418,7 @@ function renderThermal(d: PrintData, cfg: TemplateConfig): string {
   const { company: c, customer: cu, invoice: inv, lines } = d;
   const S = cfg.show;
   const w = cfg.pageSize === '58mm' ? '58mm' : '80mm';
-  const balance = inv.balance ?? inv.total - (inv.paid ?? 0);
+  const balance = inv.balance ?? inv.total - (inv.paid ?? 0) - (inv.deductions ?? 0);
   const qr = S.upiQr && c.upiId ? upiQrSvg(c.upiId, c.name, balance > 0 ? balance : inv.total, `Invoice ${inv.invoiceNo}`, 2) : '';
   const logo = S.logo ? safeImg(c.logo) : '';
   const row = (k: string, v: string, b = false) => `<tr${b ? ' style="font-weight:800;font-size:1.15em"' : ''}><td>${k}</td><td class="r">${v}</td></tr>`;
@@ -435,7 +437,7 @@ ${lines.map((l) => `<tr><td colspan="4">${esc(l.name)} <span class="m">(${l.gstR
 </tbody></table><hr><table>
 ${row('Taxable', amt(inv.taxable))}${inv.discount > 0 ? row('Discount', `-${amt(inv.discount)}`) : ''}${inv.isInterstate ? row('IGST', amt(inv.igst)) : row('CGST', amt(inv.cgst)) + row('SGST', amt(inv.sgst))}
 ${Math.abs(inv.roundOff) > 0.004 ? row('Round Off', amt(inv.roundOff)) : ''}${row('TOTAL', money(inv.total), true)}
-${S.paidBalance && (inv.paid ?? 0) > 0 ? row('Received', amt(inv.paid)) + row('Balance', money(balance)) : ''}</table>
+${S.paidBalance && ((inv.paid ?? 0) > 0 || (inv.deductions ?? 0) > 0) ? row('Received', amt(inv.paid)) + ((inv.deductions ?? 0) > 0 ? row('Kasar/TDS', amt(inv.deductions)) : '') + row('Balance', money(balance)) : ''}</table>
 ${S.amountInWords ? `<div class="m">${esc(amountInWords(inv.total))}</div>` : ''}
 ${qr ? `<hr><div class="c qr">${qr}<div class="m">Scan to pay · ${esc(c.upiId)}</div></div>` : ''}
 ${S.terms && c.terms ? `<hr><div class="m">${nl(c.terms)}</div>` : ''}

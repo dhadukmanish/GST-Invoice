@@ -220,16 +220,17 @@ export default async function invoiceRoutes(app: FastifyInstance) {
     const t = req.auth.tenantId!;
     const inv = await getInvoice(t, body.invoiceId);
     if (inv.status === 'cancelled') throw badRequest('Invoice is cancelled');
-    if (body.amount > inv.balance + 0.004) throw badRequest(`Amount is more than the balance due (${money(inv.balance)})`);
+    const settle = body.amount + body.kasar + body.claim + body.tds;
+    if (settle > inv.balance + 0.004) throw badRequest(`Amount + kasar + claim + TDS (${money(settle)}) is more than the balance due (${money(inv.balance)})`);
     const [p] = await db.transaction(async (tx) => {
       const r = await tx
         .insert(schema.payments)
-        .values({ tenantId: t, invoiceId: inv.id, customerId: inv.customerId, paymentDate: body.paymentDate, amount: body.amount, mode: body.mode, reference: body.reference, notes: body.notes, createdBy: req.auth.id })
+        .values({ tenantId: t, invoiceId: inv.id, customerId: inv.customerId, paymentDate: body.paymentDate, amount: body.amount, kasar: body.kasar, claim: body.claim, tds: body.tds, mode: body.mode, reference: body.reference, notes: body.notes, createdBy: req.auth.id })
         .returning();
       await recalcPaid(tx, inv.id);
       return r;
     });
-    await logActivity(t, req.auth.id, 'payment.create', `${inv.invoiceNo} ${money(body.amount)}`);
+    await logActivity(t, req.auth.id, 'payment.create', `${inv.invoiceNo} ${money(body.amount)}${settle > body.amount ? ` (+ deductions ${money(settle - body.amount)})` : ''}`);
     let whatsapp: string | null = null;
     const wa = await getSetting<WaStored>(t, 'whatsapp');
     const phone = (inv.customer as { phone?: string }).phone;

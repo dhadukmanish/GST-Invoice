@@ -42,7 +42,7 @@ export function Switch({ checked, onChange, label, hint }: { checked: boolean; o
         onClick={() => onChange(!checked)}
         className={cx('relative mt-0.5 inline-flex h-5 w-9 shrink-0 rounded-full transition', checked ? 'bg-brand-600' : 'bg-slate-300')}
       >
-        <span className={cx('absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition', checked ? 'left-[18px]' : 'left-0.5')} />
+        <span className={cx('absolute top-[3px] h-3 w-3 rounded-full transition-all', checked ? 'left-[23px] bg-white' : 'left-[4px] bg-slate-600')} />
       </button>
       {(label || hint) && (
         <span className="text-sm">
@@ -70,15 +70,15 @@ export function Modal({ open, onClose, title, children, footer, size = 'md' }: {
   const w = { sm: 'sm:max-w-sm', md: 'sm:max-w-lg', lg: 'sm:max-w-2xl', xl: 'sm:max-w-5xl' }[size];
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={cx('flex max-h-[92vh] w-full flex-col rounded-t-2xl bg-white shadow-xl sm:rounded-2xl', w)}>
-        <div className="flex items-center justify-between border-b border-line px-4 py-3">
-          <h3 className="text-base font-semibold text-slate-800">{title}</h3>
+      <div className={cx('flex max-h-[92vh] w-full flex-col rounded-t-xl bg-white shadow-fluent28 sm:rounded-lg', w)}>
+        <div className="flex items-center justify-between px-5 pb-2 pt-4">
+          <h3 className="text-lg font-semibold text-slate-900">{title}</h3>
           <button className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" onClick={onClose} aria-label="Close">
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto px-4 py-4">{children}</div>
-        {footer && <div className="safe-bottom flex flex-wrap justify-end gap-2 border-t border-line px-4 py-3">{footer}</div>}
+        <div className="flex-1 overflow-y-auto px-5 py-3">{children}</div>
+        {footer && <div className="safe-bottom flex flex-wrap justify-end gap-2 px-5 pb-4 pt-3">{footer}</div>}
       </div>
     </div>,
     document.body,
@@ -110,25 +110,25 @@ export function Confirm({ open, onClose, onConfirm, title, text, confirmText = '
 }
 
 const STATUS: Record<string, string> = {
-  paid: 'bg-green-100 text-green-800',
-  partial: 'bg-amber-100 text-amber-800',
-  unpaid: 'bg-red-100 text-red-700',
-  cancelled: 'bg-slate-200 text-slate-600',
-  active: 'bg-green-100 text-green-800',
-  expired: 'bg-red-100 text-red-700',
-  expiring: 'bg-amber-100 text-amber-800',
-  suspended: 'bg-slate-200 text-slate-700',
-  SENT: 'bg-blue-100 text-blue-800',
-  DELIVERED: 'bg-green-100 text-green-800',
-  READ: 'bg-emerald-100 text-emerald-800',
-  FAILED: 'bg-red-100 text-red-700',
-  PENDING: 'bg-slate-100 text-slate-600',
-  new: 'bg-blue-100 text-blue-800',
-  done: 'bg-green-100 text-green-800',
-  rejected: 'bg-slate-200 text-slate-600',
+  paid: 'bg-[#F1FAF1] text-[#0E700E] ring-1 ring-[#9FD89F]',
+  partial: 'bg-[#FFF9F5] text-[#8A3707] ring-1 ring-[#FDCFB4]',
+  unpaid: 'bg-[#FDF3F4] text-[#B10E1C] ring-1 ring-[#EEACB2]',
+  cancelled: 'bg-slate-100 text-slate-600 ring-1 ring-slate-300',
+  active: 'bg-[#F1FAF1] text-[#0E700E] ring-1 ring-[#9FD89F]',
+  expired: 'bg-[#FDF3F4] text-[#B10E1C] ring-1 ring-[#EEACB2]',
+  expiring: 'bg-[#FFF9F5] text-[#8A3707] ring-1 ring-[#FDCFB4]',
+  suspended: 'bg-slate-100 text-slate-700 ring-1 ring-slate-300',
+  SENT: 'bg-brand-50 text-brand-800 ring-1 ring-brand-200',
+  DELIVERED: 'bg-[#F1FAF1] text-[#0E700E] ring-1 ring-[#9FD89F]',
+  READ: 'bg-[#F1FAF1] text-[#0E700E] ring-1 ring-[#9FD89F]',
+  FAILED: 'bg-[#FDF3F4] text-[#B10E1C] ring-1 ring-[#EEACB2]',
+  PENDING: 'bg-slate-100 text-slate-600 ring-1 ring-slate-300',
+  new: 'bg-brand-50 text-brand-800 ring-1 ring-brand-200',
+  done: 'bg-[#F1FAF1] text-[#0E700E] ring-1 ring-[#9FD89F]',
+  rejected: 'bg-slate-100 text-slate-600 ring-1 ring-slate-300',
 };
 export function Badge({ status, children, className }: { status?: string; children?: ReactNode; className?: string }) {
-  return <span className={cx('inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wide', STATUS[status ?? ''] ?? 'bg-slate-100 text-slate-700', className)}>{children ?? status}</span>;
+  return <span className={cx('inline-flex items-center rounded px-1.5 py-px text-[11px] font-semibold capitalize', STATUS[status ?? ''] ?? 'bg-slate-100 text-slate-700', className)}>{children ?? status}</span>;
 }
 
 export function Money({ v, className }: { v: number | string | null | undefined; className?: string }) {
@@ -171,7 +171,7 @@ export function Tabs<T extends string>({ value, onChange, tabs }: { value: T; on
   return (
     <div className="-mx-1 mb-3 flex gap-1 overflow-x-auto px-1 pb-1">
       {tabs.map((t) => (
-        <button key={t.value} onClick={() => onChange(t.value)} className={cx('whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition', t.value === value ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 ring-1 ring-line hover:bg-slate-50')}>
+        <button key={t.value} onClick={() => onChange(t.value)} className={cx('whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition', t.value === value ? 'bg-brand-600 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-brand-50 hover:text-brand-700')}>
           {t.label}
         </button>
       ))}
@@ -305,7 +305,7 @@ export function Stat({ label, value, sub, tone }: { label: string; value: ReactN
   return (
     <div className="card p-4">
       <div className="text-xs font-medium text-slate-500">{label}</div>
-      <div className={cx('mt-1 text-xl font-bold tabular-nums sm:text-2xl', tone === 'red' ? 'text-red-600' : tone === 'green' ? 'text-green-700' : tone === 'amber' ? 'text-amber-700' : 'text-slate-900')}>{value}</div>
+      <div className={cx('mt-1 text-xl font-semibold tabular-nums sm:text-2xl', tone === 'red' ? 'text-[#B10E1C]' : tone === 'green' ? 'text-[#0E700E]' : tone === 'amber' ? 'text-[#8A3707]' : 'text-slate-900')}>{value}</div>
       {sub && <div className="mt-0.5 text-[11px] text-slate-500">{sub}</div>}
     </div>
   );
