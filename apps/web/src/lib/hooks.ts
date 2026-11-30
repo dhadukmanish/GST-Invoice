@@ -12,6 +12,8 @@ export interface Customer {
   city: string;
   pincode: string;
   openingBalance: number;
+  creditDays: number;
+  brokerId: string | null;
   notes: string;
   isActive: boolean;
   outstanding?: number;
@@ -33,3 +35,29 @@ export const useCustomers = (all = false) => useQuery({ queryKey: ['customers', 
 export const useItems = (all = false) => useQuery({ queryKey: ['items', all], queryFn: () => api.get<Item[]>(`/api/items?active=${all ? 'all' : 'active'}`) });
 export const useCompany = () => useQuery({ queryKey: ['company'], queryFn: () => api.get<Record<string, any>>('/api/settings/company') });
 export const useInvoiceSettings = () => useQuery({ queryKey: ['invoice-settings'], queryFn: () => api.get<any>('/api/settings/invoice') });
+
+export interface Broker {
+  id: string;
+  name: string;
+  phone: string;
+  commissionPct: number;
+  notes: string;
+  isActive: boolean;
+  parties?: number;
+}
+export interface Features {
+  billingStyle: 'direct' | 'inward' | 'outward' | 'full';
+  brokers: boolean;
+  stitches: boolean;
+  takaLot: boolean;
+  wastage: boolean;
+  alertDays1: number;
+  alertDays2: number;
+}
+export const useFeatures = () => useQuery({ queryKey: ['features'], queryFn: () => api.get<Features>('/api/settings/features'), staleTime: 60_000 });
+export const useBrokers = () => useQuery({ queryKey: ['brokers'], queryFn: () => api.get<Broker[]>('/api/brokers') });
+/** Which challan types this business uses. */
+export const challanTypes = (f?: Features) => {
+  const s = f?.billingStyle ?? 'direct';
+  return { IN: s === 'inward' || s === 'full', OUT: s === 'outward' || s === 'full' };
+};

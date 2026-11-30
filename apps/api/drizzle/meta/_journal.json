@@ -15,6 +15,13 @@
       "when": 1796043806545,
       "tag": "0001_hsn_stitches",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796048168837,
+      "tag": "0002_jobwork",
+      "breakpoints": true
     }
   ]
 }

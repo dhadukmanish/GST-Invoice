@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Save, Trash2 } from 'lucide-react';
 import { GST_RATES, PAYMENT_MODES, STATES, STITCH_UNIT, addDays, calcInvoice, fmtDate, hsnWarning, money, stateName, todayIST } from '@gst/shared';
 import { api, errText } from '@/lib/api';
-import { useCompany, useCustomers, useInvoiceSettings, useItems, type Customer, type Item } from '@/lib/hooks';
+import { useBrokers, useCompany, useCustomers, useFeatures, useInvoiceSettings, useItems, type Customer, type Item } from '@/lib/hooks';
 import { toast } from '@/lib/store';
 import { CustomerForm, ItemForm } from '@/components/MasterForms';
 import { Combo, Field, Loading, Spinner, Switch, cx } from '@/components/ui';
@@ -36,9 +36,14 @@ export default function InvoiceForm() {
   const company = useCompany();
   const settings = useInvoiceSettings();
   const existing = useQuery({ queryKey: ['invoice', id], queryFn: () => api.get<any>(`/api/invoices/${id}`), enabled: editing });
+  const [sp] = useSearchParams();
+  const feats = useFeatures();
+  const brokers = useBrokers();
+  const [challans, setChallans] = useState<{ id: string; type: string; challanNo: string; challanDate: string }[]>([]);
+  const [draftDone, setDraftDone] = useState(false);
 
   const today = todayIST();
-  const [h, setH] = useState({ invoiceNo: '', invoiceDate: today, dueDate: '', customerId: '', placeOfSupply: '', priceIncludesTax: false, discount: '', notes: '', shipTo: '', extra: {} as Record<string, string> });
+  const [h, setH] = useState({ brokerId: '', invoiceNo: '', invoiceDate: today, dueDate: '', customerId: '', placeOfSupply: '', priceIncludesTax: false, discount: '', notes: '', shipTo: '', extra: {} as Record<string, string> });
   const [lines, setLines] = useState<Line[]>([blankLine()]);
   const [pay, setPay] = useState({ amount: '', mode: 'Cash', reference: '' });
   const [showMore, setShowMore] = useState(false);
@@ -54,7 +59,9 @@ export default function InvoiceForm() {
     if (editing) {
       const inv = existing.data;
       if (!inv) return;
+      setChallans(inv.challans ?? []);
       setH({
+        brokerId: inv.brokerId ?? '',
         invoiceNo: inv.invoiceNo,
         invoiceDate: inv.invoiceDate,
         dueDate: inv.dueDate ?? '',
@@ -100,7 +107,44 @@ export default function InvoiceForm() {
     [lines, h.discount, h.priceIncludesTax, interstate, settings.data?.roundOff],
   );
 
-  const pickCustomer = (c: Customer) => setH((p) => ({ ...p, customerId: c.id, placeOfSupply: c.stateCode || sellerState }));
+  const pickCustomer = (c: Customer) =>
+    setH((p) => ({
+      ...p,
+      customerId: c.id,
+      placeOfSupply: c.stateCode || sellerState,
+      brokerId: c.brokerId ?? p.brokerId,
+      dueDate: !editing && c.creditDays > 0 ? addDays(p.invoiceDate, c.creditDays) : p.dueDate,
+    }));
+
+  // New invoice from challans (?challans=id1,id2): party, broker and lines come from the challans.
+  useEffect(() => {
+    const ids = sp.get('challans');
+    if (editing || draftDone || !ids || !ready || !customers.data) return;
+    setDraftDone(true);
+    api
+      .get<any>(`/api/challans/invoice-draft?ids=${ids}`)
+      .then((d) => {
+        const c = customers.data!.find((x) => x.id === d.customerId);
+        if (c) pickCustomer(c);
+        if (d.brokerId) setH((p) => ({ ...p, brokerId: d.brokerId }));
+        setChallans(d.challans);
+        setLines(
+          d.lines.map((l: any) => ({
+            ...blankLine(settings.data?.defaultGstRate ?? 18),
+            itemId: l.itemId,
+            name: l.name,
+            description: l.description,
+            hsn: l.hsn,
+            unit: l.unit,
+            qty: String(l.qty),
+            rate: l.rate ? String(l.rate) : '',
+            stitches: l.stitches ? String(l.stitches) : '',
+            gstRate: l.gstRate ?? settings.data?.defaultGstRate ?? 18,
+          })),
+        );
+      })
+      .catch((e) => toast.error(errText(e)));
+  }, [sp, editing, draftDone, ready, customers.data]);
   const setLine = (key: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   /** Item picked: fill HSN, GST, unit, stitches; rate = last rate billed to this customer, else master rate. */
   const pickItem = (key: string, it: Item) => {
@@ -134,6 +178,8 @@ export default function InvoiceForm() {
         dueDate: h.dueDate || null,
         discount: Number(h.discount) || 0,
         placeOfSupply: h.placeOfSupply || sellerState,
+        brokerId: h.brokerId || null,
+        challanIds: challans.map((c) => c.id),
         lines: valid.map((l) => ({ itemId: l.itemId, name: l.name.trim(), description: l.description, hsn: l.hsn.trim(), unit: l.unit, qty: Number(l.qty), rate: Number(l.rate) || 0, discountPct: Number(l.discountPct) || 0, gstRate: l.gstRate, stitches: Number(l.stitches) || 0 })),
         payment: !editing && Number(pay.amount) > 0 ? { amount: Number(pay.amount), mode: pay.mode, reference: pay.reference } : null,
       };
@@ -215,6 +261,25 @@ export default function InvoiceForm() {
                 </select>
               </Field>
             </div>
+            {(feats.data?.brokers || h.brokerId) && (
+              <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                <Field label="Broker">
+                  <select className="input" value={h.brokerId} onChange={(e) => setH({ ...h, brokerId: e.target.value })}>
+                    <option value="">— none —</option>
+                    {(brokers.data ?? []).filter((b) => b.isActive || b.id === h.brokerId).map((b) => <option key={b.id} value={b.id}>{b.name} ({b.commissionPct}%)</option>)}
+                  </select>
+                </Field>
+              </div>
+            )}
+            {!!challans.length && (
+              <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
+                <span className="text-slate-500">Billing challans:</span>
+                {challans.map((c) => (
+                  <Link key={c.id} to={`/challans/${c.id}`} className="rounded-full bg-purple-100 px-2 py-0.5 font-semibold text-purple-800">{c.challanNo}</Link>
+                ))}
+                <button className="text-slate-400 hover:text-red-600" onClick={() => setChallans([])} title="Do not link challans">✕</button>
+              </div>
+            )}
             {customer && (
               <div className="mt-2 text-xs text-slate-500">
                 {customer.gstin ? `GSTIN ${customer.gstin}` : 'Unregistered (B2C)'} · {stateName(customer.stateCode) || 'state not set'}

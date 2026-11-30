@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Plus, Save, Trash2 } from 'lucide-react';
-import { GST_RATES, formatInvoiceNo, todayIST } from '@gst/shared';
+import { BILLING_STYLES, GST_RATES, formatInvoiceNo, todayIST } from '@gst/shared';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '@/lib/api';
+import type { Features } from '@/lib/hooks';
 import { useSave } from '@/lib/api';
 import { useInvoiceSettings } from '@/lib/hooks';
 import { Field, Loading, PageHeader, Spinner, Switch } from '@/components/ui';
@@ -43,6 +46,7 @@ export default function InvoiceSettings() {
           <Switch checked={f.roundOff} onChange={(v) => set('roundOff', v)} label="Round off total to nearest rupee" />
           <Switch checked={f.priceIncludesTax} onChange={(v) => set('priceIncludesTax', v)} label="Rates include GST by default" hint="Common for retail / MRP pricing" />
         </div>
+        <WorkflowSettings />
         <div className="card p-4">
           <h3 className="text-sm font-semibold">Extra invoice fields</h3>
           <p className="mb-3 text-xs text-slate-500">Shown on the invoice form and printed in the invoice header (e.g. PO No, Vehicle No, E-Way Bill).</p>
@@ -60,6 +64,73 @@ export default function InvoiceSettings() {
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** How this business bills (direct / via challans) and which job-work fields are shown. */
+function WorkflowSettings() {
+  const q = useQuery({ queryKey: ['features'], queryFn: () => api.get<Features>('/api/settings/features') });
+  const series = useQuery({ queryKey: ['challan-series'], queryFn: () => api.get<any>('/api/settings/challan-series') });
+  const [f, setF] = useState<Features | null>(null);
+  const [sr, setSr] = useState<any>(null);
+  const save = useSave({ invalidate: ['features', 'dashboard'], success: 'Workflow saved' });
+  const saveSr = useSave({ invalidate: ['challan-series'], success: 'Challan numbering saved' });
+  useEffect(() => {
+    if (q.data) setF(q.data);
+  }, [q.data]);
+  useEffect(() => {
+    if (series.data) setSr(series.data);
+  }, [series.data]);
+  if (!f) return null;
+  const set = <K extends keyof Features>(k: K, v: Features[K]) => setF({ ...f, [k]: v });
+  const usesChallans = f.billingStyle !== 'direct';
+  return (
+    <div className="card space-y-3 p-4">
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-semibold">Billing style & job-work options</h3>
+        <button className="btn-primary btn-sm" disabled={save.isPending} onClick={() => save.mutate({ method: 'put', url: '/api/settings/features', body: f })}>{save.isPending ? <Spinner /> : <Save className="h-4 w-4" />} Save</button>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {(Object.keys(BILLING_STYLES) as Features['billingStyle'][]).map((k, i) => (
+          <label key={k} className={`flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm ${f.billingStyle === k ? 'border-brand-600 bg-brand-50' : 'border-line'}`}>
+            <input type="radio" className="mt-0.5 accent-brand-600" checked={f.billingStyle === k} onChange={() => set('billingStyle', k)} />
+            <span><b>{i + 1}.</b> {BILLING_STYLES[k]}</span>
+          </label>
+        ))}
+      </div>
+      <div className="grid gap-x-4 sm:grid-cols-2">
+        <Switch checked={f.brokers} onChange={(v) => set('brokers', v)} label="Brokers" hint="Broker on party, challan and invoice + commission report" />
+        <Switch checked={f.stitches} onChange={(v) => set('stitches', v)} label="Stitches" hint="Stitch count on challans (embroidery)" />
+        <Switch checked={f.takaLot} onChange={(v) => set('takaLot', v)} label="Taka / Lot numbers" hint="On challans" />
+        <Switch checked={f.wastage} onChange={(v) => set('wastage', v)} label="Wastage / Shortage / Rejection" hint="On outward challans" />
+      </div>
+      {usesChallans && (
+        <div className="grid grid-cols-2 gap-3 border-t border-line pt-3">
+          <Field label="Stock alert 1 (days)" hint="Pending inward stock older than this is flagged">
+            <input className="input" type="number" value={f.alertDays1} onChange={(e) => set('alertDays1', Number(e.target.value))} />
+          </Field>
+          <Field label="Stock alert 2 (days)">
+            <input className="input" type="number" value={f.alertDays2} onChange={(e) => set('alertDays2', Number(e.target.value))} />
+          </Field>
+        </div>
+      )}
+      {usesChallans && sr && (
+        <div className="border-t border-line pt-3">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-600">Challan numbering</span>
+            <button className="btn-secondary btn-sm" disabled={saveSr.isPending} onClick={() => saveSr.mutate({ method: 'put', url: '/api/settings/challan-series', body: sr })}>Save numbering</button>
+          </div>
+          {(['IN', 'OUT'] as const).map((t) => (
+            <div key={t} className="mb-2 grid grid-cols-3 gap-2">
+              <Field label={`${t === 'IN' ? 'Inward' : 'Outward'} prefix`}><input className="input" value={sr[t].prefix} onChange={(e) => setSr({ ...sr, [t]: { ...sr[t], prefix: e.target.value } })} /></Field>
+              <Field label="Next number"><input className="input" type="number" min={1} value={sr[t].nextNumber} onChange={(e) => setSr({ ...sr, [t]: { ...sr[t], nextNumber: Number(e.target.value) } })} /></Field>
+              <Field label="Digits"><input className="input" type="number" min={1} max={8} value={sr[t].padding} onChange={(e) => setSr({ ...sr, [t]: { ...sr[t], padding: Number(e.target.value) } })} /></Field>
+            </div>
+          ))}
+          <p className="text-[11px] text-slate-500">Next: {formatInvoiceNo(sr.IN.prefix, sr.IN.nextNumber, sr.IN.padding, todayIST())} · {formatInvoiceNo(sr.OUT.prefix, sr.OUT.nextNumber, sr.OUT.padding, todayIST())} — restarts every 1 April</p>
+        </div>
+      )}
     </div>
   );
 }

@@ -19,14 +19,18 @@ import {
   ShieldCheck,
   Users,
   UserCog,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Handshake,
   X,
 } from 'lucide-react';
 import { fmtDate } from '@gst/shared';
 import { useAuth } from '@/lib/store';
 import { queryClient } from '@/lib/api';
+import { challanTypes, useFeatures } from '@/lib/hooks';
 import { cx } from './ui';
 
-type NavItem = { to: string; label: string; icon: ReactNode; adminOnly?: boolean; end?: boolean };
+type NavItem = { to: string; label: string; icon: ReactNode; adminOnly?: boolean; end?: boolean; feature?: 'IN' | 'OUT' | 'brokers' };
 
 const TENANT_NAV: { section: string; items: NavItem[] }[] = [
   {
@@ -38,10 +42,18 @@ const TENANT_NAV: { section: string; items: NavItem[] }[] = [
     ],
   },
   {
+    section: 'Job Work',
+    items: [
+      { to: '/challans?type=IN', label: 'Inward Challans', icon: <ArrowDownToLine className="h-4 w-4" />, feature: 'IN' },
+      { to: '/challans?type=OUT', label: 'Outward Challans', icon: <ArrowUpFromLine className="h-4 w-4" />, feature: 'OUT' },
+    ],
+  },
+  {
     section: 'Masters',
     items: [
       { to: '/customers', label: 'Customers', icon: <Users className="h-4 w-4" /> },
       { to: '/items', label: 'Items', icon: <Package className="h-4 w-4" /> },
+      { to: '/brokers', label: 'Brokers', icon: <Handshake className="h-4 w-4" />, feature: 'brokers' },
     ],
   },
   { section: 'Reports', items: [{ to: '/reports', label: 'Reports', icon: <BarChart3 className="h-4 w-4" /> }] },
@@ -49,7 +61,7 @@ const TENANT_NAV: { section: string; items: NavItem[] }[] = [
     section: 'Settings',
     items: [
       { to: '/settings/company', label: 'Company', icon: <Building2 className="h-4 w-4" />, adminOnly: true },
-      { to: '/settings/invoice', label: 'Invoice Settings', icon: <Settings2 className="h-4 w-4" />, adminOnly: true },
+      { to: '/settings/invoice', label: 'Invoice & Workflow', icon: <Settings2 className="h-4 w-4" />, adminOnly: true },
       { to: '/settings/templates', label: 'Invoice Templates', icon: <LayoutTemplate className="h-4 w-4" />, adminOnly: true },
       { to: '/settings/whatsapp', label: 'WhatsApp', icon: <MessageCircle className="h-4 w-4" />, adminOnly: true },
       { to: '/settings/users', label: 'Users', icon: <UserCog className="h-4 w-4" />, adminOnly: true },
@@ -70,6 +82,11 @@ const ADMIN_NAV: { section: string; items: NavItem[] }[] = [
 
 function Sidebar({ nav, onNavigate, appName, sub }: { nav: typeof TENANT_NAV; onNavigate?: () => void; appName: string; sub: string }) {
   const role = useAuth((s) => s.session?.user.role);
+  const tenant = useAuth((s) => s.session?.user.tenantId);
+  const f = useFeatures();
+  const ct = challanTypes(f.data);
+  const loc = useLocation();
+  const on = (i: NavItem) => !i.feature || (tenant && (i.feature === 'brokers' ? !!f.data?.brokers : ct[i.feature]));
   return (
     <div className="flex h-full flex-col bg-brand-900 text-slate-300">
       <div className="px-5 pb-4 pt-5">
@@ -78,13 +95,13 @@ function Sidebar({ nav, onNavigate, appName, sub }: { nav: typeof TENANT_NAV; on
       </div>
       <nav className="flex-1 overflow-y-auto px-3 pb-6">
         {nav.map((g) => {
-          const items = g.items.filter((i) => !i.adminOnly || role === 'admin');
+          const items = g.items.filter((i) => (!i.adminOnly || role === 'admin') && on(i));
           if (!items.length) return null;
           return (
             <div key={g.section}>
               <div className="mx-2 mb-1.5 mt-4 text-[10px] font-semibold uppercase tracking-[.12em] text-slate-500">{g.section}</div>
               {items.map((i) => (
-                <NavLink key={i.to} to={i.to} end={i.end} onClick={onNavigate} className={({ isActive }) => cx('my-0.5 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition', isActive ? 'bg-white/10 font-semibold text-white' : 'hover:bg-white/5 hover:text-white')}>
+                <NavLink key={i.to} to={i.to} end={i.end} onClick={onNavigate} className={({ isActive }) => cx('my-0.5 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition', (i.to.includes('?') ? `${loc.pathname}${loc.search}`.startsWith(i.to) : isActive) ? 'bg-white/10 font-semibold text-white' : 'hover:bg-white/5 hover:text-white')}>
                   {i.icon}
                   {i.label}
                 </NavLink>
@@ -138,6 +155,11 @@ const TITLES: [RegExp, string][] = [
   [/^\/invoices\/./, 'Invoice'],
   [/^\/invoices/, 'Sales Invoices'],
   [/^\/payments/, 'Payments'],
+  [/^\/challans\/new/, 'New Challan'],
+  [/^\/challans\/[^/]+\/edit/, 'Edit Challan'],
+  [/^\/challans\/./, 'Challan'],
+  [/^\/challans/, 'Challans'],
+  [/^\/brokers/, 'Brokers'],
   [/^\/customers\/./, 'Customer Ledger'],
   [/^\/customers/, 'Customers'],
   [/^\/items/, 'Items'],
@@ -230,7 +252,7 @@ export function AppLayout({ admin }: { admin?: boolean }) {
         </main>
       </div>
 
-      {!admin && !/^\/invoices\/(new|[^/]+\/edit)/.test(loc.pathname) && <BottomNav />}
+      {!admin && !/^\/(invoices|challans)\/(new|[^/]+\/edit)/.test(loc.pathname) && <BottomNav />}
     </div>
   );
 }

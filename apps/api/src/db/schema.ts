@@ -86,6 +86,8 @@ export const customers = pgTable(
     city: text('city').notNull().default(''),
     pincode: text('pincode').notNull().default(''),
     openingBalance: amount('opening_balance'),
+    creditDays: integer('credit_days').notNull().default(0),
+    brokerId: uuid('broker_id'),
     notes: text('notes').notNull().default(''),
     isActive: boolean('is_active').notNull().default(true),
     createdAt: createdAt(),
@@ -144,6 +146,9 @@ export const invoices = pgTable(
     notes: text('notes').notNull().default(''),
     shipTo: text('ship_to').notNull().default(''),
     extra: jsonb('extra').notNull().default({}),
+    brokerId: uuid('broker_id'),
+    brokerCommissionPct: numeric('broker_commission_pct', { precision: 5, scale: 2 }).notNull().default(0),
+    challanNos: text('challan_nos').notNull().default(''),
     publicToken: text('public_token').notNull(),
     createdBy: uuid('created_by'),
     createdAt: createdAt(),
@@ -267,4 +272,76 @@ export const activityLog = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('activity_tenant_idx').on(t.tenantId, t.createdAt)],
+);
+
+export const brokers = pgTable(
+  'brokers',
+  {
+    id: id(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    phone: text('phone').notNull().default(''),
+    commissionPct: numeric('commission_pct', { precision: 5, scale: 2 }).notNull().default(0),
+    notes: text('notes').notNull().default(''),
+    isActive: boolean('is_active').notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [index('brokers_tenant_idx').on(t.tenantId, t.name)],
+);
+
+/** Job-work challans. IN = raw material received from the party; OUT = finished goods sent back. */
+export const challans = pgTable(
+  'challans',
+  {
+    id: id(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    type: text('type').notNull(), // IN | OUT
+    challanNo: text('challan_no').notNull(),
+    challanDate: date('challan_date').notNull(),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => customers.id),
+    customer: jsonb('customer').notNull().default({}),
+    partyChallanNo: text('party_challan_no').notNull().default(''),
+    brokerId: uuid('broker_id'),
+    transport: text('transport').notNull().default(''),
+    lrNo: text('lr_no').notNull().default(''),
+    vehicleNo: text('vehicle_no').notNull().default(''),
+    notes: text('notes').notNull().default(''),
+    invoiceId: uuid('invoice_id'),
+    status: text('status').notNull().default('open'), // open | billed | cancelled
+    createdBy: uuid('created_by'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('challans_no_uq').on(t.tenantId, t.type, t.challanNo), index('challans_party_idx').on(t.tenantId, t.customerId), index('challans_invoice_idx').on(t.invoiceId)],
+);
+
+export const challanLines = pgTable(
+  'challan_lines',
+  {
+    id: id(),
+    challanId: uuid('challan_id')
+      .notNull()
+      .references(() => challans.id, { onDelete: 'cascade' }),
+    sortOrder: integer('sort_order').notNull().default(0),
+    itemId: uuid('item_id'),
+    name: text('name').notNull(),
+    hsn: text('hsn').notNull().default(''),
+    unit: text('unit').notNull().default(''),
+    lotNo: text('lot_no').notNull().default(''),
+    taka: numeric('taka', { precision: 14, scale: 3 }).notNull().default(0),
+    qty: numeric('qty', { precision: 14, scale: 3 }).notNull().default(0),
+    stitches: numeric('stitches', { precision: 14, scale: 0 }).notNull().default(0),
+    rate: amount('rate'),
+    inwardLineId: uuid('inward_line_id'),
+    wastage: numeric('wastage', { precision: 14, scale: 3 }).notNull().default(0),
+    shortage: numeric('shortage', { precision: 14, scale: 3 }).notNull().default(0),
+    rejection: numeric('rejection', { precision: 14, scale: 3 }).notNull().default(0),
+    notes: text('notes').notNull().default(''),
+  },
+  (t) => [index('challan_lines_challan_idx').on(t.challanId), index('challan_lines_inward_idx').on(t.inwardLineId)],
 );

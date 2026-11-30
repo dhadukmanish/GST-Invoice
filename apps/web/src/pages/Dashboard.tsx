@@ -29,6 +29,16 @@ export default function Dashboard() {
         </div>
         <Link to="/invoices/new" className="btn-primary hidden sm:inline-flex"><Plus className="h-4 w-4" /> New Invoice</Link>
       </div>
+      {q.data.jobwork && q.data.jobwork.over1 > 0 && (
+        <Link to="/reports?tab=stock" className={`flex items-center gap-3 rounded-xl border p-3 text-sm ${q.data.jobwork.over2 ? 'border-red-200 bg-red-50 text-red-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
+          <AlertCircle className="h-5 w-5 shrink-0" />
+          <span className="flex-1">
+            Job-work stock: <b>{q.data.jobwork.over1}</b> line(s) pending more than {q.data.jobwork.alertDays1} days
+            {q.data.jobwork.over2 > 0 && <>, <b>{q.data.jobwork.over2}</b> more than {q.data.jobwork.alertDays2} days</>}.
+          </span>
+          <ArrowRight className="h-4 w-4" />
+        </Link>
+      )}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Today's Sales" value={money(kpi.today_sales)} sub={`${kpi.today_count} invoice(s) · received ${money(kpi.today_received)}`} />
         <Stat label="This Month" value={money(kpi.month_sales)} sub={`${kpi.month_count} invoices · GST ${money(kpi.month_tax)}`} />

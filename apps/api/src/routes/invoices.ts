@@ -9,7 +9,7 @@ import { badRequest, forbidden, notFound } from '../lib/errors';
 import { parse } from '../lib/validate';
 import { env } from '../lib/env';
 import { like, logActivity, token } from '../lib/util';
-import { defaultTemplate, getInvoice, previewNextNo, printData, recalcPaid, saveInvoice, waVars } from '../services/invoices';
+import { defaultTemplate, getInvoice, previewNextNo, printData, recalcPaid, saveInvoice, unlinkChallans, waVars } from '../services/invoices';
 import { getSetting, waTemplates, type WaStored } from '../services/settings';
 import { enqueue, senderFor } from '../services/whatsapp';
 
@@ -126,7 +126,10 @@ export default async function invoiceRoutes(app: FastifyInstance) {
     const t = req.auth.tenantId!;
     const inv = await getInvoice(t, id);
     if (inv.payments.length) throw badRequest('Delete the payments of this invoice first, then cancel it');
-    await db.update(schema.invoices).set({ status: 'cancelled', balance: 0, updatedAt: new Date() }).where(eq(schema.invoices.id, id));
+    await db.transaction(async (tx) => {
+      await tx.update(schema.invoices).set({ status: 'cancelled', balance: 0, updatedAt: new Date() }).where(eq(schema.invoices.id, id));
+      await unlinkChallans(tx, id);
+    });
     await logActivity(t, req.auth.id, 'invoice.cancel', inv.invoiceNo);
     return { ok: true };
   });
@@ -136,7 +139,10 @@ export default async function invoiceRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const t = req.auth.tenantId!;
     const inv = await getInvoice(t, id);
-    await db.delete(schema.invoices).where(and(eq(schema.invoices.id, id), eq(schema.invoices.tenantId, t)));
+    await db.transaction(async (tx) => {
+      await unlinkChallans(tx, id);
+      await tx.delete(schema.invoices).where(and(eq(schema.invoices.id, id), eq(schema.invoices.tenantId, t)));
+    });
     await logActivity(t, req.auth.id, 'invoice.delete', inv.invoiceNo);
     return { ok: true };
   });

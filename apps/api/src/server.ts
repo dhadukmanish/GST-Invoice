@@ -11,6 +11,7 @@ import masterRoutes from './routes/masters';
 import invoiceRoutes, { startPdfCleanup } from './routes/invoices';
 import settingsRoutes from './routes/settings';
 import reportRoutes from './routes/reports';
+import jobworkRoutes from './routes/jobwork';
 import { startWhatsappWorker } from './services/whatsapp';
 
 export async function buildApp() {
@@ -26,6 +27,7 @@ export async function buildApp() {
   await app.register(invoiceRoutes);
   await app.register(settingsRoutes);
   await app.register(reportRoutes);
+  await app.register(jobworkRoutes);
   return app;
 }
 

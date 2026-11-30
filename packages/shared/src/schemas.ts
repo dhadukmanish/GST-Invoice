@@ -18,6 +18,8 @@ export const customerSchema = z.object({
   city: optStr(80),
   pincode: optStr(10),
   openingBalance: z.coerce.number().min(-1e11).max(1e11).optional().default(0),
+  creditDays: z.coerce.number().int().min(0).max(365).optional().default(0),
+  brokerId: z.string().uuid().nullable().optional(),
   notes: optStr(500),
   isActive: z.boolean().optional().default(true),
 });
@@ -59,6 +61,9 @@ export const invoiceSchema = z.object({
   notes: optStr(1000),
   shipTo: optStr(500),
   extra: z.record(z.string().max(40), z.string().max(200)).optional().default({}),
+  brokerId: z.string().uuid().nullable().optional(),
+  /** Challans billed by this invoice (job-work flow). */
+  challanIds: z.array(z.string().uuid()).max(100).optional().default([]),
   lines: z.array(invoiceLineSchema).min(1, 'Add at least one item').max(300),
   // Optional payment received with the invoice.
   payment: z
@@ -167,3 +172,64 @@ export const accessRequestSchema = z.object({
   city: optStr(80),
   message: optStr(500),
 });
+
+export const brokerSchema = z.object({
+  name: str(100).min(1, 'Name is required'),
+  phone: optStr(30),
+  commissionPct: z.coerce.number().min(0).max(100).default(0),
+  notes: optStr(300),
+  isActive: z.boolean().optional().default(true),
+});
+
+export const challanLineSchema = z.object({
+  itemId: z.string().uuid().nullable().optional(),
+  name: str().min(1, 'Item / quality is required'),
+  hsn: optStr(12),
+  unit: optStr(12),
+  lotNo: optStr(40),
+  taka: z.coerce.number().min(0).max(1e7).optional().default(0),
+  qty: z.coerce.number().min(0).max(1e9),
+  stitches: z.coerce.number().min(0).max(1e9).optional().default(0),
+  rate: z.coerce.number().min(0).max(1e9).optional().default(0),
+  /** Outward only: the inward line this was processed from. */
+  inwardLineId: z.string().uuid().nullable().optional(),
+  wastage: z.coerce.number().min(0).max(1e9).optional().default(0),
+  shortage: z.coerce.number().min(0).max(1e9).optional().default(0),
+  rejection: z.coerce.number().min(0).max(1e9).optional().default(0),
+  notes: optStr(200),
+});
+
+export const challanSchema = z.object({
+  type: z.enum(['IN', 'OUT']),
+  challanNo: optStr(40),
+  challanDate: isoDate,
+  customerId: z.string().uuid('Select a party'),
+  partyChallanNo: optStr(40),
+  brokerId: z.string().uuid().nullable().optional(),
+  transport: optStr(100),
+  lrNo: optStr(40),
+  vehicleNo: optStr(30),
+  notes: optStr(1000),
+  lines: z.array(challanLineSchema).min(1, 'Add at least one line').max(300),
+});
+export type ChallanInput = z.infer<typeof challanSchema>;
+
+export const BILLING_STYLES = {
+  direct: 'Direct invoice only (no challans)',
+  inward: 'Inward challan → Final invoice',
+  outward: 'Outward challan → Final invoice',
+  full: 'Full job-work flow (Inward raw → Outward finished → Invoice)',
+} as const;
+
+export const featuresSchema = z.object({
+  billingStyle: z.enum(['direct', 'inward', 'outward', 'full']).default('direct'),
+  brokers: z.boolean().default(false),
+  stitches: z.boolean().default(false),
+  takaLot: z.boolean().default(false),
+  wastage: z.boolean().default(false),
+  /** Pending job-work stock alerts (days since inward). */
+  alertDays1: z.coerce.number().int().min(1).max(1000).default(90),
+  alertDays2: z.coerce.number().int().min(1).max(1000).default(180),
+});
+export type Features = z.infer<typeof featuresSchema>;
+export const DEFAULT_FEATURES: Features = { billingStyle: 'direct', brokers: false, stitches: false, takaLot: false, wastage: false, alertDays1: 90, alertDays2: 180 };

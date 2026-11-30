@@ -1,5 +1,5 @@
 import { and, eq } from 'drizzle-orm';
-import { DEFAULT_WA_TEMPLATES, invoiceSettingsSchema, type InvoiceSettings } from '@gst/shared';
+import { DEFAULT_FEATURES, DEFAULT_WA_TEMPLATES, featuresSchema, invoiceSettingsSchema, type Features, type InvoiceSettings } from '@gst/shared';
 import { db, schema, type Tx } from '../db/client';
 
 export async function getSetting<T = Record<string, unknown>>(tenantId: string, key: string, tx: Tx | typeof db = db): Promise<T> {
@@ -48,3 +48,9 @@ export interface WaStored {
   templates?: Partial<typeof DEFAULT_WA_TEMPLATES>;
 }
 export const waTemplates = (s: WaStored) => ({ ...DEFAULT_WA_TEMPLATES, ...(s.templates ?? {}) });
+
+export async function getFeatures(tenantId: string, tx: Tx | typeof db = db): Promise<Features> {
+  const v = await getSetting<Partial<Features>>(tenantId, 'features', tx);
+  const p = featuresSchema.safeParse({ ...DEFAULT_FEATURES, ...v });
+  return p.success ? p.data : DEFAULT_FEATURES;
+}

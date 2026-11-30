@@ -17,6 +17,10 @@ import Account from '@/pages/Account';
 
 const PublicInvoice = lazy(() => import('@/pages/PublicInvoice'));
 const Reports = lazy(() => import('@/pages/Reports'));
+const Challans = lazy(() => import('@/pages/Challans'));
+const ChallanForm = lazy(() => import('@/pages/ChallanForm'));
+const ChallanView = lazy(() => import('@/pages/ChallanView'));
+const Brokers = lazy(() => import('@/pages/Brokers'));
 const Company = lazy(() => import('@/pages/settings/Company'));
 const InvoiceSettings = lazy(() => import('@/pages/settings/InvoiceSettings'));
 const Templates = lazy(() => import('@/pages/settings/Templates'));
@@ -83,6 +87,11 @@ export default function App() {
             <Route path="/customers" element={<Customers />} />
             <Route path="/customers/:id" element={<CustomerLedger />} />
             <Route path="/items" element={<Items />} />
+            <Route path="/brokers" element={<Brokers />} />
+            <Route path="/challans" element={<Challans />} />
+            <Route path="/challans/new" element={<ChallanForm />} />
+            <Route path="/challans/:id" element={<ChallanView />} />
+            <Route path="/challans/:id/edit" element={<ChallanForm />} />
             <Route path="/payments" element={<Payments />} />
             <Route path="/reports" element={<Reports />} />
             <Route path="/account" element={<Account />} />

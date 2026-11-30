@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import { COMMON_HSN, GST_RATES, GSTIN_RE, STATES, STITCH_UNIT, UNITS, hsnWarning, stateFromGstin } from '@gst/shared';
 import { useSave } from '@/lib/api';
-import { useInvoiceSettings, type Customer, type Item } from '@/lib/hooks';
+import { useBrokers, useFeatures, useInvoiceSettings, type Customer, type Item } from '@/lib/hooks';
 import { Field, Modal, Spinner, Switch } from './ui';
 
-const emptyCustomer = (name = '', stateCode = ''): Partial<Customer> => ({ name, gstin: '', stateCode, phone: '', email: '', address: '', city: '', pincode: '', openingBalance: 0, notes: '', isActive: true });
+const emptyCustomer = (name = '', stateCode = ''): Partial<Customer> => ({ name, gstin: '', stateCode, phone: '', email: '', address: '', city: '', pincode: '', openingBalance: 0, creditDays: 0, brokerId: null, notes: '', isActive: true });
 
 export function CustomerForm({ open, onClose, customer, initialName, defaultState, onSaved }: { open: boolean; onClose: () => void; customer?: Customer | null; initialName?: string; defaultState?: string; onSaved?: (c: Customer) => void }) {
   const [f, setF] = useState<Partial<Customer>>(emptyCustomer());
+  const feats = useFeatures();
+  const brokers = useBrokers();
   useEffect(() => {
     if (open) setF(customer ? { ...customer } : emptyCustomer(initialName ?? '', defaultState ?? ''));
   }, [open, customer, initialName, defaultState]);
@@ -69,6 +71,17 @@ export function CustomerForm({ open, onClose, customer, initialName, defaultStat
         <Field label="Opening balance (₹ receivable)" hint="Old dues before using this software">
           <input className="input" type="number" inputMode="decimal" value={f.openingBalance ?? 0} onChange={(e) => set('openingBalance', e.target.value)} />
         </Field>
+        <Field label="Credit days" hint="Due date on invoices = invoice date + these days (0 = default)">
+          <input className="input" type="number" inputMode="numeric" value={f.creditDays ?? 0} onChange={(e) => set('creditDays', Number(e.target.value))} />
+        </Field>
+        {feats.data?.brokers && (
+          <Field label="Default broker">
+            <select className="input" value={f.brokerId ?? ''} onChange={(e) => set('brokerId', e.target.value || null)}>
+              <option value="">— none —</option>
+              {(brokers.data ?? []).filter((b) => b.isActive || b.id === f.brokerId).map((b) => <option key={b.id} value={b.id}>{b.name} ({b.commissionPct}%)</option>)}
+            </select>
+          </Field>
+        )}
         <div className="flex items-end">
           <Switch checked={f.isActive !== false} onChange={(v) => set('isActive', v)} label="Active" />
         </div>

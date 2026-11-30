@@ -2,7 +2,8 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { sql as dsql } from 'drizzle-orm';
 import { addDays, hsnWarning, isService, todayIST, toUqc } from '@gst/shared';
-import { getInvoiceSettings } from '../services/settings';
+import { getFeatures, getInvoiceSettings } from '../services/settings';
+import { pendingInward } from './jobwork';
 import { db } from '../db/client';
 
 const range = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) });
@@ -35,7 +36,14 @@ export default async function reportRoutes(app: FastifyInstance) {
       FROM invoices WHERE tenant_id=${t} ORDER BY created_at DESC LIMIT 8`);
     const topDue = await db.execute(dsql`SELECT customer_id "customerId", max(customer->>'name') name, max(customer->>'phone') phone, sum(balance)::float balance, count(*)::int invoices, min(invoice_date)::text oldest
       FROM invoices WHERE tenant_id=${t} AND status IN ('unpaid','partial') GROUP BY customer_id ORDER BY 4 DESC LIMIT 6`);
-    return { kpi: k, trend, recent, topDue };
+    // Job-work stock lying with us beyond the alert days (GST: inputs must come back / be billed in time).
+    const f = await getFeatures(t);
+    let jobwork = null as null | { pendingLines: number; over1: number; over2: number; alertDays1: number; alertDays2: number };
+    if (f.billingStyle === 'inward' || f.billingStyle === 'full') {
+      const pend = await pendingInward(t, { onlyPending: true });
+      jobwork = { pendingLines: pend.length, over1: pend.filter((p) => p.ageDays >= f.alertDays1).length, over2: pend.filter((p) => p.ageDays >= f.alertDays2).length, alertDays1: f.alertDays1, alertDays2: f.alertDays2 };
+    }
+    return { kpi: k, trend, recent, topDue, jobwork };
   });
 
   app.get('/api/reports/sales', pre, async (req) => {

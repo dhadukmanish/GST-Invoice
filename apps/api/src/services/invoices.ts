@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, sql as dsql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql as dsql } from 'drizzle-orm';
 import {
   calcInvoice,
   financialYear,
@@ -62,6 +62,12 @@ export async function saveInvoice(tenantId: string, userId: string, input: Invoi
   const [cust] = await db.select().from(schema.customers).where(and(eq(schema.customers.id, input.customerId), eq(schema.customers.tenantId, tenantId)));
   if (!cust) throw badRequest('Customer not found');
   const { interstate, res } = computed(input, sellerState, settingsRow.roundOff);
+  let brokerPct = 0;
+  if (input.brokerId) {
+    const [b] = await db.select().from(schema.brokers).where(and(eq(schema.brokers.id, input.brokerId), eq(schema.brokers.tenantId, tenantId)));
+    if (!b) throw badRequest('Broker not found');
+    brokerPct = b.commissionPct;
+  }
   const snapshot = { name: cust.name, gstin: cust.gstin, stateCode: cust.stateCode, address: cust.address, city: cust.city, pincode: cust.pincode, phone: cust.phone, email: cust.email };
 
   return db.transaction(async (tx) => {
@@ -98,6 +104,8 @@ export async function saveInvoice(tenantId: string, userId: string, input: Invoi
           notes: input.notes,
           shipTo: input.shipTo,
           extra: input.extra,
+          brokerId: input.brokerId ?? null,
+          brokerCommissionPct: brokerPct,
           updatedAt: new Date(),
         })
         .where(eq(schema.invoices.id, existingId));
@@ -130,6 +138,8 @@ export async function saveInvoice(tenantId: string, userId: string, input: Invoi
           notes: input.notes,
           shipTo: input.shipTo,
           extra: input.extra,
+          brokerId: input.brokerId ?? null,
+          brokerCommissionPct: brokerPct,
           publicToken: token(18),
           createdBy: userId,
         })
@@ -155,6 +165,7 @@ export async function saveInvoice(tenantId: string, userId: string, input: Invoi
         total: res.lines[i].total,
       })),
     );
+    await linkChallans(tx, tenantId, invoiceId!, cust.id, input.challanIds ?? []);
     if (!existingId && input.payment && input.payment.amount > 0) {
       const amount = Math.min(input.payment.amount, res.total);
       await tx.insert(schema.payments).values({
@@ -171,6 +182,29 @@ export async function saveInvoice(tenantId: string, userId: string, input: Invoi
     }
     return invoiceId!;
   });
+}
+
+/** Free challans of an invoice (on edit, cancel or delete) so they can be billed again. */
+export async function unlinkChallans(tx: Tx | typeof db, invoiceId: string) {
+  await tx.update(schema.challans).set({ invoiceId: null, status: 'open' }).where(and(eq(schema.challans.invoiceId, invoiceId), eq(schema.challans.status, 'billed')));
+}
+
+/** Mark challans as billed by this invoice; they must be open and of the same party. */
+async function linkChallans(tx: Tx, tenantId: string, invoiceId: string, customerId: string, ids: string[]) {
+  await unlinkChallans(tx, invoiceId);
+  if (!ids.length) {
+    await tx.update(schema.invoices).set({ challanNos: '' }).where(eq(schema.invoices.id, invoiceId));
+    return;
+  }
+  const rows = await tx.select().from(schema.challans).where(and(eq(schema.challans.tenantId, tenantId), inArray(schema.challans.id, ids))).for('update');
+  if (rows.length !== new Set(ids).size) throw badRequest('Some challans were not found');
+  for (const c of rows) {
+    if (c.customerId !== customerId) throw badRequest(`Challan ${c.challanNo} belongs to another party`);
+    if (c.status !== 'open') throw badRequest(`Challan ${c.challanNo} is already ${c.status}`);
+  }
+  await tx.update(schema.challans).set({ invoiceId, status: 'billed' }).where(inArray(schema.challans.id, ids));
+  const nos = rows.sort((a, b) => a.challanDate.localeCompare(b.challanDate) || a.challanNo.localeCompare(b.challanNo)).map((c) => c.challanNo).join(', ');
+  await tx.update(schema.invoices).set({ challanNos: nos }).where(eq(schema.invoices.id, invoiceId));
 }
 
 /** Paid / balance / status from the payments table (single source of truth). */
@@ -190,7 +224,11 @@ export async function getInvoice(tenantId: string, id: string) {
   if (!inv) throw notFound('Invoice not found');
   const lines = await db.select().from(schema.invoiceLines).where(eq(schema.invoiceLines.invoiceId, id)).orderBy(asc(schema.invoiceLines.sortOrder));
   const pays = await db.select().from(schema.payments).where(eq(schema.payments.invoiceId, id)).orderBy(desc(schema.payments.paymentDate));
-  return { ...inv, lines, payments: pays, publicUrl: publicUrl(inv.publicToken) };
+  const challans = await db
+    .select({ id: schema.challans.id, type: schema.challans.type, challanNo: schema.challans.challanNo, challanDate: schema.challans.challanDate })
+    .from(schema.challans)
+    .where(eq(schema.challans.invoiceId, id));
+  return { ...inv, lines, payments: pays, challans, publicUrl: publicUrl(inv.publicToken) };
 }
 
 export const publicUrl = (t: string) => `${env.PUBLIC_URL}/v/${t}`;
@@ -201,6 +239,7 @@ export async function printData(tenantId: string, inv: Awaited<ReturnType<typeof
   const s = await getInvoiceSettings(tenantId);
   const extraVals = (inv.extra ?? {}) as Record<string, string>;
   const extra = s.customFields.filter((f) => f.enabled || extraVals[f.key]).map((f) => ({ label: f.label, value: extraVals[f.key] ?? '' }));
+  if (inv.challanNos) extra.unshift({ label: 'Challan No', value: inv.challanNos });
   const c = inv.customer as PrintData['customer'];
   return {
     company: { ...company, name: company.name || 'My Business' },
