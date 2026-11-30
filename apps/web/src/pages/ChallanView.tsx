@@ -18,6 +18,7 @@ export default function ChallanView() {
   const f = useFeatures();
   const tpl = useQuery({ queryKey: ['templates'], queryFn: () => api.get<any[]>('/api/templates') });
   const [confirm, setConfirm] = useState<'' | 'cancel' | 'delete'>('');
+  const [tplId, setTplId] = useState('');
   const [busy, setBusy] = useState(false);
   const act = useSave({ invalidate: ['challans', 'challan', 'pending-inward', 'dashboard'], onSuccess: () => setConfirm('') });
   const c = q.data;
@@ -25,15 +26,15 @@ export default function ChallanView() {
   const canWrite = allow('challan');
   const html = useMemo(() => {
     if (!c || !company.data) return '';
-    const color = resolveTemplate(tpl.data?.find((t) => t.isDefault)?.config).primaryColor;
+    const template = resolveTemplate((tplId ? tpl.data?.find((t) => t.id === tplId) : tpl.data?.find((t) => t.isDefault))?.config);
     return renderChallanHtml(
       { ...(company.data as any), name: company.data.name || 'My Business' },
       c.customer,
       { type: c.type, challanNo: c.challanNo, challanDate: c.challanDate, partyChallanNo: c.partyChallanNo, transport: c.transport, lrNo: c.lrNo, vehicleNo: c.vehicleNo, notes: c.notes, broker: c.broker ?? undefined },
       c.lines.map((l: any) => ({ ...l, inwardRef: l.inwardRef })),
-      { color, takaLot: f.data?.takaLot || c.lines.some((l: any) => l.taka || l.lotNo), wastage: f.data?.wastage, stitches: f.data?.stitches },
+      { template, takaLot: f.data?.takaLot || c.lines.some((l: any) => l.taka || l.lotNo), wastage: f.data?.wastage, stitches: f.data?.stitches },
     );
-  }, [c, company.data, f.data, tpl.data]);
+  }, [c, company.data, f.data, tpl.data, tplId]);
 
   if (q.isLoading) return <Loading />;
   if (q.error || !c) return <div className="card p-8 text-center text-slate-600">{errText(q.error)}</div>;
@@ -99,7 +100,18 @@ export default function ChallanView() {
         </div>
       )}
 
-      <div className="card overflow-hidden">{html ? <InvoicePreview html={html} /> : <Loading />}</div>
+      <div className="card overflow-hidden">
+        <div className="flex items-center justify-between border-b border-line px-3 py-2">
+          <span className="text-xs font-semibold text-slate-500">Preview</span>
+          {(tpl.data?.length ?? 0) > 1 && (
+            <select className="input w-auto py-1 text-xs" value={tplId} onChange={(e) => setTplId(e.target.value)}>
+              <option value="">Default template</option>
+              {tpl.data!.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          )}
+        </div>
+        {html ? <InvoicePreview html={html} /> : <Loading />}
+      </div>
 
       <Confirm open={confirm === 'cancel'} onClose={() => setConfirm('')} title="Cancel challan?" text="The challan stays in the list as CANCELLED and is left out of stock." confirmText="Cancel challan" danger busy={act.isPending} onConfirm={() => act.mutate({ method: 'post', url: `/api/challans/${id}/cancel` })} />
       <Confirm open={confirm === 'delete'} onClose={() => setConfirm('')} title="Delete challan permanently?" text="This cannot be undone." confirmText="Delete" danger busy={act.isPending} onConfirm={() => act.mutate({ method: 'del', url: `/api/challans/${id}` }, { onSuccess: () => nav(`/challans?type=${c.type}`, { replace: true }) })} />

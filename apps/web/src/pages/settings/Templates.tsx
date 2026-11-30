@@ -32,6 +32,9 @@ const SHOW_LABELS: [keyof TemplateConfig['show'], string][] = [
   ['notes', 'Notes'],
   ['terms', 'Terms & conditions'],
   ['signature', 'Signature block'],
+  ['lotTaka', 'Lot No & Taka columns (when used)'],
+  ['stitches', 'Stitches column (when used)'],
+  ['broker', 'Broker name'],
 ];
 
 export default function Templates() {

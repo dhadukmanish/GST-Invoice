@@ -8,7 +8,7 @@ import { stateName } from './states';
  * Every visual choice comes from TemplateConfig (Settings → Invoice Templates).
  */
 
-export type PresetKey = 'classic' | 'modern' | 'compact' | 'minimal' | 'thermal';
+export type PresetKey = 'classic' | 'modern' | 'compact' | 'minimal' | 'textile' | 'thermal';
 
 export interface TemplateConfig {
   preset: PresetKey;
@@ -40,6 +40,10 @@ export interface TemplateConfig {
     paidBalance: boolean;
     customerContact: boolean;
     dueDate: boolean;
+    /** Textile / job work: Lot No + Taka columns, Stitches column, Broker in header. */
+    lotTaka: boolean;
+    stitches: boolean;
+    broker: boolean;
   };
 }
 
@@ -61,6 +65,9 @@ const SHOW_ALL: TemplateConfig['show'] = {
   paidBalance: true,
   customerContact: true,
   dueDate: true,
+  lotTaka: false,
+  stitches: false,
+  broker: false,
 };
 
 const BASE: TemplateConfig = {
@@ -94,6 +101,11 @@ export const PRESETS: Record<PresetKey, { name: string; description: string; con
     name: 'Minimal',
     description: 'No borders, simple and light',
     config: { ...BASE, preset: 'minimal', primaryColor: '#111827', headerAlign: 'left', show: { ...SHOW_ALL, taxSummary: false } },
+  },
+  textile: {
+    name: 'Textile / Job work',
+    description: 'Lot, Taka and Stitches columns, broker and challan no',
+    config: { ...BASE, preset: 'textile', primaryColor: '#5B5FC7', show: { ...SHOW_ALL, lotTaka: true, stitches: true, broker: true } },
   },
   thermal: {
     name: 'Thermal (80mm)',
@@ -161,6 +173,8 @@ export interface PrintLine {
   discountPct?: number;
   gstRate: number;
   stitches?: number;
+  lotNo?: string;
+  taka?: number;
   taxable: number;
   taxAmount: number;
   total: number;
@@ -188,6 +202,7 @@ export interface PrintInvoice {
   notes?: string;
   extra?: { label: string; value: string }[];
   shipTo?: string;
+  broker?: string;
 }
 export interface PrintData {
   company: PrintCompany;
@@ -233,6 +248,8 @@ function renderPage(d: PrintData, cfg: TemplateConfig): string {
   const modern = cfg.preset === 'modern';
   const bd = minimal ? 'none' : `1px solid ${modern ? '#d1d5db' : '#4b5563'}`;
   const anyDisc = S.discount && lines.some((l) => (l.discountPct ?? 0) > 0);
+  const lotCols = S.lotTaka && lines.some((l) => l.lotNo || (l.taka ?? 0) > 0);
+  const stitchCol = S.stitches && lines.some((l) => (l.stitches ?? 0) > 0);
   const logo = S.logo ? safeImg(c.logo) : '';
   const sign = safeImg(c.signature);
   const balance = inv.balance ?? inv.total - (inv.paid ?? 0) - (inv.deductions ?? 0);
@@ -241,11 +258,16 @@ function renderPage(d: PrintData, cfg: TemplateConfig): string {
 
   const cols: { h: string; align: string; w?: string; cell: (l: PrintLine, i: number) => string }[] = [
     { h: '#', align: 'center', w: '24px', cell: (_l, i) => String(i + 1) },
-    { h: 'Item / Description', align: 'left', cell: (l) => `<b>${esc(l.name)}</b>${(l.stitches ?? 0) > 0 ? `<div class="muted">${Number(l.stitches).toLocaleString('en-IN')} stitches · rate per 1,000</div>` : ''}${l.description ? `<div class="muted">${nl(l.description)}</div>` : ''}` },
+    { h: 'Item / Description', align: 'left', cell: (l) => `<b>${esc(l.name)}</b>${(l.stitches ?? 0) > 0 && !stitchCol ? `<div class="muted">${Number(l.stitches).toLocaleString('en-IN')} stitches · rate per 1,000</div>` : ''}${l.description ? `<div class="muted">${nl(l.description)}</div>` : ''}` },
   ];
   if (S.hsn) cols.push({ h: 'HSN/SAC', align: 'center', cell: (l) => esc(l.hsn) });
+  if (lotCols) {
+    cols.push({ h: 'Lot No', align: 'center', cell: (l) => esc(l.lotNo) });
+    cols.push({ h: 'Taka', align: 'right', cell: (l) => ((l.taka ?? 0) > 0 ? qtyFmt(Number(l.taka)) : '') });
+  }
   cols.push({ h: 'Qty', align: 'right', cell: (l) => `${qtyFmt(l.qty)}${S.unit && l.unit ? ` <span class="muted">${esc(l.unit === 'STITCH' ? 'PCS' : l.unit)}</span>` : ''}` });
-  cols.push({ h: inv.priceIncludesTax ? 'Rate (incl.)' : 'Rate', align: 'right', cell: (l) => amt(l.rate) });
+  if (stitchCol) cols.push({ h: 'Stitches', align: 'right', cell: (l) => ((l.stitches ?? 0) > 0 ? Number(l.stitches).toLocaleString('en-IN') : '') });
+  cols.push({ h: stitchCol ? 'Rate /1000 st.' : inv.priceIncludesTax ? 'Rate (incl.)' : 'Rate', align: 'right', cell: (l) => amt(l.rate) });
   if (anyDisc) cols.push({ h: 'Disc %', align: 'right', cell: (l) => (l.discountPct ? `${l.discountPct}` : '') });
   cols.push({ h: 'Taxable', align: 'right', cell: (l) => amt(l.taxable) });
   cols.push({ h: 'GST %', align: 'right', cell: (l) => `${l.gstRate}` });
@@ -253,6 +275,7 @@ function renderPage(d: PrintData, cfg: TemplateConfig): string {
   cols.push({ h: 'Amount', align: 'right', cell: (l) => amt(l.total) });
 
   const qtyTotal = lines.reduce((s, l) => s + (Number(l.qty) || 0), 0);
+  const takaTotal = lines.reduce((s, l) => s + (Number(l.taka) || 0), 0);
 
   const byRate = new Map<number, { taxable: number; tax: number }>();
   lines.forEach((l) => {
@@ -292,6 +315,7 @@ function renderPage(d: PrintData, cfg: TemplateConfig): string {
   if (S.dueDate && inv.dueDate) meta.push(['Due Date', fmtDate(inv.dueDate)]);
   meta.push(['Place of Supply', inv.placeOfSupply ? `${stateName(inv.placeOfSupply)} (${inv.placeOfSupply})` : '']);
   for (const e of inv.extra ?? []) if (e.value) meta.push([e.label, e.value]);
+  if (S.broker && inv.broker) meta.push(['Broker', inv.broker]);
 
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(inv.invoiceNo)} - ${esc(c.name)}</title>
@@ -368,6 +392,8 @@ ${!minimal && !modern ? `<tr style="height:${Math.max(0, 6 - lines.length) * 18}
         ? '<td>Total</td>'
         : col.h === 'Qty'
           ? `<td class="r">${qtyFmt(qtyTotal)}</td>`
+          : col.h === 'Taka'
+            ? `<td class="r">${takaTotal ? qtyFmt(takaTotal) : ''}</td>`
           : col.h === 'Taxable'
             ? `<td class="r">${amt(inv.taxable)}</td>`
             : col.h === 'Tax'
@@ -484,9 +510,10 @@ export const SAMPLE_PRINT: PrintData = {
     status: 'partial',
     notes: 'Delivered by hand.',
     extra: [{ label: 'PO No', value: 'PO-7781' }],
+    broker: 'Rakesh Shah',
   },
   lines: [
-    { name: 'Office Chair (Ergo)', hsn: '9401', unit: 'PCS', qty: 2, rate: 4500, gstRate: 18, taxable: 9000, taxAmount: 1620, total: 10620 },
+    { name: 'Office Chair (Ergo)', hsn: '9401', unit: 'PCS', qty: 2, rate: 4500, gstRate: 18, lotNo: 'L-101', taka: 4, taxable: 9000, taxAmount: 1620, total: 10620 },
     { name: 'Printer Paper A4', description: '75 GSM, 500 sheets', hsn: '4802', unit: 'PACK', qty: 10, rate: 350, gstRate: 12, taxable: 3500, taxAmount: 420, total: 3920 },
     { name: 'USB Cable 1.5m', hsn: '8544', unit: 'PCS', qty: 7, rate: 200, gstRate: 18, taxable: 1400, taxAmount: 252, total: 1652 },
   ],

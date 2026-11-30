@@ -181,6 +181,8 @@ export const invoiceLines = pgTable(
     discountPct: numeric('discount_pct', { precision: 5, scale: 2 }).notNull().default(0),
     gstRate: numeric('gst_rate', { precision: 5, scale: 2 }).notNull().default(0),
     stitches: numeric('stitches', { precision: 14, scale: 0 }).notNull().default(0),
+    lotNo: text('lot_no').notNull().default(''),
+    taka: numeric('taka', { precision: 14, scale: 3 }).notNull().default(0),
     taxable: amount('taxable'),
     taxAmount: amount('tax_amount'),
     total: amount('total'),

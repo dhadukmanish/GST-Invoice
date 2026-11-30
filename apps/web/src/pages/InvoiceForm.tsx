@@ -21,10 +21,12 @@ interface Line {
   discountPct: string;
   gstRate: number;
   stitches: string;
+  lotNo: string;
+  taka: string;
   lastRate?: string;
 }
 const newKey = () => Math.random().toString(36).slice(2);
-const blankLine = (gst = 18): Line => ({ key: newKey(), itemId: null, name: '', description: '', hsn: '', unit: '', qty: '1', rate: '', discountPct: '', gstRate: gst, stitches: '' });
+const blankLine = (gst = 18): Line => ({ key: newKey(), itemId: null, name: '', description: '', hsn: '', unit: '', qty: '1', rate: '', discountPct: '', gstRate: gst, stitches: '', lotNo: '', taka: '' });
 
 export default function InvoiceForm() {
   const { id } = useParams();
@@ -73,7 +75,7 @@ export default function InvoiceForm() {
         shipTo: inv.shipTo,
         extra: inv.extra ?? {},
       });
-      setLines(inv.lines.map((l: any) => ({ key: newKey(), itemId: l.itemId, name: l.name, description: l.description, hsn: l.hsn, unit: l.unit, qty: String(l.qty), rate: String(l.rate), discountPct: l.discountPct ? String(l.discountPct) : '', gstRate: l.gstRate, stitches: l.stitches ? String(l.stitches) : '' })));
+      setLines(inv.lines.map((l: any) => ({ key: newKey(), itemId: l.itemId, name: l.name, description: l.description, hsn: l.hsn, unit: l.unit, qty: String(l.qty), rate: String(l.rate), discountPct: l.discountPct ? String(l.discountPct) : '', gstRate: l.gstRate, stitches: l.stitches ? String(l.stitches) : '', lotNo: l.lotNo ?? '', taka: l.taka ? String(l.taka) : '' })));
       setShowMore(Boolean(inv.notes || inv.shipTo || inv.discount || Object.values(inv.extra ?? {}).some(Boolean)));
       setReady(true);
     } else if (settings.data) {
@@ -101,7 +103,7 @@ export default function InvoiceForm() {
   const calc = useMemo(
     () =>
       calcInvoice(
-        lines.map((l) => ({ qty: Number(l.qty) || 0, rate: Number(l.rate) || 0, discountPct: Number(l.discountPct) || 0, gstRate: l.gstRate, stitches: Number(l.stitches) || 0 })),
+        lines.map((l) => ({ qty: Number(l.qty) || 0, rate: Number(l.rate) || 0, discountPct: Number(l.discountPct) || 0, gstRate: l.gstRate, stitches: Number(l.stitches) || 0, lotNo: l.lotNo.trim(), taka: Number(l.taka) || 0 })),
         { discount: Number(h.discount) || 0, priceIncludesTax: h.priceIncludesTax, interstate, roundOff: settings.data?.roundOff ?? true },
       ),
     [lines, h.discount, h.priceIncludesTax, interstate, settings.data?.roundOff],
@@ -136,7 +138,7 @@ export default function InvoiceForm() {
           shipTo: inv.shipTo,
           extra: inv.extra ?? {},
         }));
-        setLines(inv.lines.map((l: any) => ({ key: newKey(), itemId: l.itemId, name: l.name, description: l.description, hsn: l.hsn, unit: l.unit, qty: String(l.qty), rate: String(l.rate), discountPct: l.discountPct ? String(l.discountPct) : '', gstRate: l.gstRate, stitches: l.stitches ? String(l.stitches) : '' })));
+        setLines(inv.lines.map((l: any) => ({ key: newKey(), itemId: l.itemId, name: l.name, description: l.description, hsn: l.hsn, unit: l.unit, qty: String(l.qty), rate: String(l.rate), discountPct: l.discountPct ? String(l.discountPct) : '', gstRate: l.gstRate, stitches: l.stitches ? String(l.stitches) : '', lotNo: l.lotNo ?? '', taka: l.taka ? String(l.taka) : '' })));
         setShowMore(Boolean(inv.notes || inv.shipTo || inv.discount));
         toast.info(`Copied from ${inv.invoiceNo} — check qty and date, then save`);
       })
@@ -166,6 +168,8 @@ export default function InvoiceForm() {
             qty: String(l.qty),
             rate: l.rate ? String(l.rate) : '',
             stitches: l.stitches ? String(l.stitches) : '',
+            lotNo: l.lotNo ?? '',
+            taka: l.taka ? String(l.taka) : '',
             gstRate: l.gstRate ?? settings.data?.defaultGstRate ?? 18,
           })),
         );
@@ -207,7 +211,7 @@ export default function InvoiceForm() {
         placeOfSupply: h.placeOfSupply || sellerState,
         brokerId: h.brokerId || null,
         challanIds: challans.map((c) => c.id),
-        lines: valid.map((l) => ({ itemId: l.itemId, name: l.name.trim(), description: l.description, hsn: l.hsn.trim(), unit: l.unit, qty: Number(l.qty), rate: Number(l.rate) || 0, discountPct: Number(l.discountPct) || 0, gstRate: l.gstRate, stitches: Number(l.stitches) || 0 })),
+        lines: valid.map((l) => ({ itemId: l.itemId, name: l.name.trim(), description: l.description, hsn: l.hsn.trim(), unit: l.unit, qty: Number(l.qty), rate: Number(l.rate) || 0, discountPct: Number(l.discountPct) || 0, gstRate: l.gstRate, stitches: Number(l.stitches) || 0, lotNo: l.lotNo.trim(), taka: Number(l.taka) || 0 })),
         payment: !editing && Number(pay.amount) > 0 ? { amount: Number(pay.amount), mode: pay.mode, reference: pay.reference } : null,
       };
       const r = editing ? await api.put<any>(`/api/invoices/${id}`, body) : await api.post<any>('/api/invoices', body);
@@ -352,6 +356,12 @@ export default function InvoiceForm() {
                         value={l.hsn}
                         onChange={(e) => setLine(l.key, { hsn: e.target.value.replace(/[^\d]/g, '') })}
                       />
+                      {(feats.data?.takaLot || l.lotNo || Number(l.taka) > 0) && (
+                        <>
+                          <input className="w-20 rounded border border-slate-300 px-1.5 py-0.5 text-[11px]" placeholder="Lot no" value={l.lotNo} onChange={(e) => setLine(l.key, { lotNo: e.target.value })} />
+                          <input className="w-16 rounded border border-slate-300 px-1.5 py-0.5 text-right text-[11px]" placeholder="Taka" type="number" inputMode="decimal" value={l.taka} onChange={(e) => setLine(l.key, { taka: e.target.value })} />
+                        </>
+                      )}
                       {l.unit && <span className="text-slate-500">{l.unit === STITCH_UNIT ? 'per 1,000 stitches' : l.unit}</span>}
                       {l.name && hsnWarning(l.hsn, hsnDigits) && <span className="text-amber-600">⚠ {hsnWarning(l.hsn, hsnDigits)}</span>}
                       {l.lastRate && <span className="text-brand-700">{l.lastRate}</span>}

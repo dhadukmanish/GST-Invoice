@@ -1,6 +1,6 @@
 import { fmtDate } from './format';
 import { stateName } from './states';
-import type { PrintCompany, PrintCustomer } from './template';
+import { resolveTemplate, type PrintCompany, type PrintCustomer, type TemplateConfig } from './template';
 
 export interface PrintChallanLine {
   name: string;
@@ -37,9 +37,15 @@ export function renderChallanHtml(
   party: PrintCustomer,
   ch: PrintChallan,
   lines: PrintChallanLine[],
-  opt: { color?: string; takaLot?: boolean; wastage?: boolean; stitches?: boolean } = {},
+  opt: { template?: Partial<TemplateConfig> | null; takaLot?: boolean; wastage?: boolean; stitches?: boolean } = {},
 ): string {
-  const P = /^#[0-9a-f]{3,8}$/i.test(opt.color ?? '') ? opt.color! : '#1d4ed8';
+  // Same look as the invoice template: colour, font, logo, signature, footer.
+  const T = resolveTemplate(opt.template);
+  const S = T.show;
+  const P = /^#[0-9a-f]{3,8}$/i.test(T.primaryColor) ? T.primaryColor : '#1d4ed8';
+  const img = (src?: string) => (src && /^data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,/i.test(src) ? src : '');
+  const logo = S.logo ? img(c.logo) : '';
+  const sign = S.signature ? img(c.signature) : '';
   const out = ch.type === 'OUT';
   const cols: { h: string; r?: boolean; v: (l: PrintChallanLine, i: number) => string }[] = [
     { h: '#', v: (_l, i) => String(i + 1) },
@@ -70,7 +76,7 @@ export function renderChallanHtml(
     ['Vehicle No', ch.vehicleNo],
   ];
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(ch.challanNo)}</title><style>
-@page{size:A4;margin:8mm}*{box-sizing:border-box}body{margin:0;font-family:Inter,Arial,sans-serif;font-size:11px;line-height:1.4;color:#111827;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+@page{size:A4;margin:8mm}*{box-sizing:border-box}body{margin:0;font-family:${T.fontFamily};font-size:${T.fontSize}px;line-height:1.4;color:#111827;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .s{width:210mm;max-width:100%;margin:0 auto;padding:6mm}.b{border:1px solid #4b5563}.m{color:#6b7280;font-size:10px}
 .t{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-bottom:1px solid #4b5563}.t h1{margin:0;font-size:16px;letter-spacing:.08em;color:${P}}
 .h{padding:10px;border-bottom:1px solid #4b5563}.f{font-size:18px;font-weight:800;color:${P}}
@@ -83,7 +89,7 @@ table.i tfoot td{font-weight:700;border-top:1px solid #4b5563;border-bottom:1px 
 .sg{display:flex;justify-content:space-between;align-items:flex-end;padding:8px 10px;min-height:70px}
 </style></head><body><div class="s"><div class="b">
 <div class="t"><h1>${out ? 'DELIVERY CHALLAN (JOB WORK)' : 'INWARD CHALLAN (JOB WORK)'}</h1><span class="m">${out ? 'Goods returned after job work' : 'Material received for job work'}</span></div>
-<div class="h"><div class="f">${esc(c.name)}</div>${addr(c)}${c.phone ? `<div>Ph: ${esc(c.phone)}</div>` : ''}${c.gstin ? `<div><b>GSTIN: ${esc(c.gstin)}</b></div>` : ''}</div>
+<div class="h" style="display:flex;gap:12px;align-items:flex-start${T.headerAlign === 'center' ? ';flex-direction:column;align-items:center;text-align:center' : ''}">${logo ? `<img src="${logo}" style="max-height:60px;max-width:130px;object-fit:contain">` : ''}<div><div class="f">${esc(c.name)}</div>${S.companyAddress ? addr(c) : ''}${S.companyContact && c.phone ? `<div>Ph: ${esc(c.phone)}</div>` : ''}${c.gstin ? `<div><b>GSTIN: ${esc(c.gstin)}</b></div>` : ''}</div></div>
 <div class="g"><div><div class="l">${out ? 'Delivered to' : 'Received from'}</div><div style="font-weight:700;font-size:12.5px">${esc(party.name)}</div>${addr(party)}${party.gstin ? `<div><b>GSTIN: ${esc(party.gstin)}</b></div>` : ''}</div>
 <div><table>${meta.filter(([, v]) => v).map(([k, v]) => `<tr><td style="color:#4b5563;padding-right:10px">${k}</td><td><b>${esc(v)}</b></td></tr>`).join('')}</table></div></div>
 <table class="i"><thead><tr>${cols.map((c2) => `<th${c2.r ? ' class="r"' : ''}>${c2.h}</th>`).join('')}</tr></thead>
@@ -107,6 +113,6 @@ table.i tfoot td{font-weight:700;border-top:1px solid #4b5563;border-bottom:1px 
     )
     .join('')}</tr></tfoot></table>
 ${ch.notes ? `<div style="padding:6px 10px;border-bottom:1px solid #4b5563"><span class="l">Notes: </span>${esc(ch.notes)}</div>` : ''}
-<div class="sg"><div class="m">Receiver's Signature</div><div style="text-align:right"><div style="height:30px"></div>For <b>${esc(c.name)}</b><div class="m">Authorised Signatory</div></div></div>
-</div><div class="m" style="text-align:center;padding:6px">Job-work challan — not a tax invoice.</div></div></body></html>`;
+<div class="sg"><div class="m">Receiver's Signature</div><div style="text-align:right">${sign ? `<img src="${sign}" style="max-height:44px;max-width:140px;display:block;margin-left:auto">` : '<div style="height:30px"></div>'}For <b>${esc(c.name)}</b><div class="m">${esc(T.signatureLabel)}</div></div></div>
+</div><div class="m" style="text-align:center;padding:6px">Job-work challan — not a tax invoice. Computer generated.</div></div></body></html>`;
 }

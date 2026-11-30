@@ -161,6 +161,8 @@ export async function saveInvoice(tenantId: string, userId: string, input: Invoi
         discountPct: l.discountPct,
         gstRate: l.gstRate,
         stitches: l.stitches ?? 0,
+        lotNo: l.lotNo ?? '',
+        taka: l.taka ?? 0,
         taxable: res.lines[i].taxable,
         taxAmount: res.lines[i].taxAmount,
         total: res.lines[i].total,
@@ -251,6 +253,8 @@ export async function printData(tenantId: string, inv: Awaited<ReturnType<typeof
   const extraVals = (inv.extra ?? {}) as Record<string, string>;
   const extra = s.customFields.filter((f) => f.enabled || extraVals[f.key]).map((f) => ({ label: f.label, value: extraVals[f.key] ?? '' }));
   if (inv.challanNos) extra.unshift({ label: 'Challan No', value: inv.challanNos });
+  let broker: string | undefined;
+  if (inv.brokerId) [{ name: broker }] = await db.select({ name: schema.brokers.name }).from(schema.brokers).where(eq(schema.brokers.id, inv.brokerId));
   const c = inv.customer as PrintData['customer'];
   return {
     company: { ...company, name: company.name || 'My Business' },
@@ -277,8 +281,9 @@ export async function printData(tenantId: string, inv: Awaited<ReturnType<typeof
       notes: inv.notes,
       shipTo: inv.shipTo,
       extra,
+      broker,
     },
-    lines: inv.lines.map((l) => ({ name: l.name, description: l.description, hsn: l.hsn, unit: l.unit, qty: l.qty, rate: l.rate, discountPct: l.discountPct, gstRate: l.gstRate, stitches: l.stitches, taxable: l.taxable, taxAmount: l.taxAmount, total: l.total })),
+    lines: inv.lines.map((l) => ({ name: l.name, description: l.description, hsn: l.hsn, unit: l.unit, qty: l.qty, rate: l.rate, discountPct: l.discountPct, gstRate: l.gstRate, stitches: l.stitches, lotNo: l.lotNo, taka: l.taka, taxable: l.taxable, taxAmount: l.taxAmount, total: l.total })),
   };
 }
 

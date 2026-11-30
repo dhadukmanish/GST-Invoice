@@ -262,7 +262,9 @@ export default async function jobworkRoutes(app: FastifyInstance) {
           return {
             itemId: l.itemId,
             name: l.name,
-            description: [byChallan.get(l.challanId)?.challanNo, l.lotNo ? `Lot ${l.lotNo}` : '', l.taka ? `${l.taka} taka` : ''].filter(Boolean).join(' · '),
+            description: byChallan.get(l.challanId)?.challanNo ?? '',
+            lotNo: l.lotNo,
+            taka: l.taka,
             hsn: l.hsn || it?.hsn || '',
             unit: l.unit || it?.unit || '',
             qty: l.qty,

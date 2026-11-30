@@ -48,6 +48,8 @@ export const invoiceLineSchema = z.object({
   discountPct: z.coerce.number().min(0).max(100).optional().default(0),
   gstRate: z.coerce.number().min(0).max(100),
   stitches: z.coerce.number().min(0).max(1e9).optional().default(0),
+  lotNo: optStr(40),
+  taka: z.coerce.number().min(0).max(1e7).optional().default(0),
 });
 
 export const invoiceSchema = z.object({

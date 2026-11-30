@@ -29,6 +29,13 @@
       "when": 1796049645402,
       "tag": "0003_kasar_tds",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796065714162,
+      "tag": "0004_invoice_lot_taka",
+      "breakpoints": true
     }
   ]
 }
