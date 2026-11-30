@@ -27,6 +27,9 @@ export const tenants = pgTable('tenants', {
   maxUsers: integer('max_users').notNull().default(2),
   whatsappAllowed: boolean('whatsapp_allowed').notNull().default(true),
   notes: text('notes').notNull().default(''),
+  /** Multi-company: extra firms point to the main account; validity / status come from the main account. */
+  parentId: uuid('parent_id'),
+  maxCompanies: integer('max_companies').notNull().default(1),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -43,6 +46,7 @@ export const users = pgTable(
     passwordHash: text('password_hash').notNull(),
     isActive: boolean('is_active').notNull().default(true),
     tokenVersion: integer('token_version').notNull().default(0),
+    lastTenantId: uuid('last_tenant_id'),
     lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
@@ -350,4 +354,20 @@ export const challanLines = pgTable(
     notes: text('notes').notNull().default(''),
   },
   (t) => [index('challan_lines_challan_idx').on(t.challanId), index('challan_lines_inward_idx').on(t.inwardLineId)],
+);
+
+/** Access to more firms of the same group (the user's own firm is users.tenantId). */
+export const userTenants = pgTable(
+  'user_tenants',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    role: text('role').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.tenantId] }), index('user_tenants_tenant_idx').on(t.tenantId)],
 );

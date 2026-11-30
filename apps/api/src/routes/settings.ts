@@ -138,19 +138,12 @@ export default async function settingsRoutes(app: FastifyInstance) {
   });
 
   // ---- users of this client (admin; limited by the plan's max users)
-  app.get('/api/users', adm, async (req) =>
-    db
-      .select({ id: schema.users.id, name: schema.users.name, username: schema.users.username, role: schema.users.role, isActive: schema.users.isActive, lastLoginAt: schema.users.lastLoginAt })
-      .from(schema.users)
-      .where(eq(schema.users.tenantId, req.auth.tenantId!))
-      .orderBy(asc(schema.users.createdAt)),
-  );
   app.post('/api/users', adm, async (req) => {
     const t = req.auth.tenantId!;
     const body = parse(userSchema, req.body);
     if (!body.password || body.password.length < 6) throw badRequest('Password: at least 6 characters');
     const [tenant] = await db.select().from(schema.tenants).where(eq(schema.tenants.id, t));
-    const [{ n }] = await db.select({ n: dsql<number>`count(*)::int` }).from(schema.users).where(eq(schema.users.tenantId, t));
+    const [{ n }] = await db.execute<{ n: number }>(dsql`SELECT ((SELECT count(*) FROM users WHERE tenant_id = ${t}) + (SELECT count(*) FROM user_tenants WHERE tenant_id = ${t}))::int n`);
     if (n >= tenant.maxUsers) throw badRequest(`Your plan allows ${tenant.maxUsers} users. Contact support to add more.`);
     const [u] = await db
       .insert(schema.users)

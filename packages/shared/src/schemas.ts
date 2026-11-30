@@ -154,6 +154,7 @@ export const tenantSchema = z.object({
   plan: optStr(40),
   validUntil: isoDate,
   maxUsers: z.coerce.number().int().min(1).max(100).default(2),
+  maxCompanies: z.coerce.number().int().min(1).max(50).default(1),
   whatsappAllowed: z.boolean().default(true),
   notes: optStr(1000),
 });

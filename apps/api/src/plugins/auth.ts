@@ -1,6 +1,6 @@
 import fp from 'fastify-plugin';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { routeAllowed, todayIST } from '@gst/shared';
 import { db, schema } from '../db/client';
 import { HttpError, forbidden, unauthorized } from '../lib/errors';
@@ -11,7 +11,9 @@ export interface AuthUser {
   role: 'superadmin' | 'admin' | 'accountant' | 'staff' | 'dispatch' | 'ca';
   name: string;
   username: string;
+  /** Firm currently open (may differ from the user's own firm when multi-company). */
   tenantId: string | null;
+  homeTenantId: string | null;
   impersonatedBy?: string;
 }
 
@@ -28,26 +30,39 @@ declare module 'fastify' {
 }
 declare module '@fastify/jwt' {
   interface FastifyJWT {
-    payload: { sub: string; tv: number; imp?: string };
+    payload: { sub: string; tv: number; imp?: string; tid?: string };
   }
 }
 
-/** Throws when a client's subscription is suspended or past its validity date. */
+/**
+ * Throws when a client's subscription is suspended or past its validity date.
+ * Extra firms (multi-company) follow their main account's validity and status.
+ */
 export async function assertTenantUsable(tenantId: string) {
-  const [t] = await db.select().from(schema.tenants).where(eq(schema.tenants.id, tenantId));
+  const [own] = await db.select().from(schema.tenants).where(eq(schema.tenants.id, tenantId));
+  if (!own) throw unauthorized('Account not found');
+  if (own.status !== 'active') throw new HttpError(403, 'This firm is suspended. Please contact support.', { code: 'SUSPENDED' });
+  const [t] = own.parentId ? await db.select().from(schema.tenants).where(eq(schema.tenants.id, own.parentId)) : [own];
   if (!t) throw unauthorized('Account not found');
   const support = (await getPlatform('branding')) as { supportPhone?: string };
   const contact = support.supportPhone ? ` Contact support: ${support.supportPhone}.` : ' Please contact support.';
   if (t.status !== 'active') throw new HttpError(403, `This account is suspended.${contact}`, { code: 'SUSPENDED' });
   if (t.validUntil < todayIST()) throw new HttpError(402, `Your subscription expired on ${t.validUntil.split('-').reverse().join('-')}.${contact}`, { code: 'EXPIRED' });
-  return t;
+  return own;
+}
+
+/** Firm + role this user works in: own firm, or another firm of the group they were given access to. */
+export async function resolveAccess(user: { id: string; tenantId: string | null; role: string }, tid?: string | null) {
+  if (!user.tenantId || !tid || tid === user.tenantId) return { tenantId: user.tenantId, role: user.role };
+  const [m] = await db.select().from(schema.userTenants).where(and(eq(schema.userTenants.userId, user.id), eq(schema.userTenants.tenantId, tid)));
+  return m ? { tenantId: tid, role: m.role } : null;
 }
 
 export default fp(async (app) => {
   app.decorateRequest('auth', null as unknown as AuthUser);
 
   app.decorate('authenticate', async (req: FastifyRequest) => {
-    let payload: { sub: string; tv: number; imp?: string };
+    let payload: { sub: string; tv: number; imp?: string; tid?: string };
     try {
       payload = await req.jwtVerify();
     } catch {
@@ -55,10 +70,12 @@ export default fp(async (app) => {
     }
     const [u] = await db.select().from(schema.users).where(eq(schema.users.id, payload.sub));
     if (!u || !u.isActive || u.tokenVersion !== payload.tv) throw unauthorized();
-    if (u.tenantId && !payload.imp) await assertTenantUsable(u.tenantId);
-    req.auth = { id: u.id, role: u.role as AuthUser['role'], name: u.name, username: u.username, tenantId: u.tenantId, impersonatedBy: payload.imp };
-    if (!routeAllowed(u.role, req.method, req.url)) {
-      throw forbidden(u.role === 'ca' ? 'View-only access (CA / Auditor)' : 'Your role does not have access to this');
+    const access = await resolveAccess(u, payload.tid);
+    if (!access) throw unauthorized('You no longer have access to this firm. Please sign in again.');
+    if (access.tenantId && !payload.imp) await assertTenantUsable(access.tenantId);
+    req.auth = { id: u.id, role: access.role as AuthUser['role'], name: u.name, username: u.username, tenantId: access.tenantId, homeTenantId: u.tenantId, impersonatedBy: payload.imp };
+    if (!routeAllowed(access.role, req.method, req.url)) {
+      throw forbidden(access.role === 'ca' ? 'View-only access (CA / Auditor)' : 'Your role does not have access to this');
     }
   });
 

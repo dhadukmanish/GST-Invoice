@@ -40,7 +40,7 @@ export default function Clients() {
               <div className="min-w-0 flex-1">
                 <div className="truncate font-semibold">{t.businessName}</div>
                 <div className="truncate text-xs text-slate-500">
-                  {t.adminUsername} · {t.contactName || '—'} {t.phone && `· ${t.phone}`} · {t.users}/{t.maxUsers} users · {t.invoices} invoices
+                  {t.adminUsername} · {t.contactName || '—'} {t.phone && `· ${t.phone}`} · {t.users}/{t.maxUsers} users{t.maxCompanies > 1 ? ` · ${t.companies}/${t.maxCompanies} firms` : ''} · {t.invoices} invoices
                 </div>
               </div>
               <div className="text-right">
@@ -70,7 +70,7 @@ export function CreateClient({ open, onClose, prefill }: { open: boolean; onClos
     setCreds(null);
     const b = platform.data?.branding;
     const days = b?.defaultValidityDays ?? 30;
-    const base = { businessName: prefill?.businessName ?? '', contactName: prefill?.name ?? '', phone: prefill?.phone ?? '', email: prefill?.email ?? '', stateCode: '', gstin: '', plan: '', validUntil: addDays(todayIST(), days), maxUsers: b?.defaultMaxUsers ?? 2, whatsappAllowed: true, notes: prefill?.message ?? '', username: '', password: '', adminName: prefill?.name ?? '', requestId: prefill?.id };
+    const base = { businessName: prefill?.businessName ?? '', contactName: prefill?.name ?? '', phone: prefill?.phone ?? '', email: prefill?.email ?? '', stateCode: '', gstin: '', plan: '', validUntil: addDays(todayIST(), days), maxUsers: b?.defaultMaxUsers ?? 2, maxCompanies: 1, whatsappAllowed: true, notes: prefill?.message ?? '', username: '', password: '', adminName: prefill?.name ?? '', requestId: prefill?.id };
     setF(base);
     genPass().then((p) => setF((x: any) => ({ ...x, password: p }))).catch(() => undefined);
   }, [open, prefill, platform.data]);
@@ -127,6 +127,7 @@ export function CreateClient({ open, onClose, prefill }: { open: boolean; onClos
           </div>
         </div>
         <Field label="Max users"><input className="input" type="number" min={1} value={f.maxUsers ?? 2} onChange={(e) => set('maxUsers', Number(e.target.value))} /></Field>
+        <Field label="Max firms" hint="Multi-company: separate GSTIN / books"><input className="input" type="number" min={1} max={50} value={f.maxCompanies ?? 1} onChange={(e) => set('maxCompanies', Number(e.target.value))} /></Field>
         <div className="flex items-end"><Switch checked={!!f.whatsappAllowed} onChange={(v) => set('whatsappAllowed', v)} label="Allow shared platform WhatsApp" /></div>
         <Field label="Internal notes" className="sm:col-span-2"><textarea className="input" rows={2} value={f.notes ?? ''} onChange={(e) => set('notes', e.target.value)} /></Field>
       </div>

@@ -3,10 +3,11 @@ import bcrypt from 'bcryptjs';
 import { eq, sql as dsql } from 'drizzle-orm';
 import { accessRequestSchema, changePasswordSchema, daysBetween, loginSchema, todayIST } from '@gst/shared';
 import { db, schema } from '../db/client';
-import { HttpError, badRequest, unauthorized } from '../lib/errors';
+import { HttpError, badRequest, forbidden, unauthorized } from '../lib/errors';
+import { z } from 'zod';
 import { parse } from '../lib/validate';
 import { logActivity } from '../lib/util';
-import { assertTenantUsable } from '../plugins/auth';
+import { assertTenantUsable, resolveAccess } from '../plugins/auth';
 import { getPlatform } from '../services/platform';
 import { getSetting } from '../services/settings';
 
@@ -17,16 +18,24 @@ const clientIp = (h: Record<string, unknown>, fallback: string) => {
   return xff[xff.length - 1] || String(h['x-real-ip'] ?? '') || fallback;
 };
 
-export async function sessionPayload(userId: string) {
+export async function sessionPayload(userId: string, activeTenantId?: string | null) {
   const [u] = await db.select().from(schema.users).where(eq(schema.users.id, userId));
   if (!u) throw unauthorized();
+  const access = (await resolveAccess(u, activeTenantId)) ?? { tenantId: u.tenantId, role: u.role };
   let tenant = null as null | Record<string, unknown>;
-  if (u.tenantId) {
-    const [t] = await db.select().from(schema.tenants).where(eq(schema.tenants.id, u.tenantId));
-    const company = await getSetting<{ name?: string; stateCode?: string; logo?: string }>(u.tenantId, 'company');
+  if (access.tenantId) {
+    const [own] = await db.select().from(schema.tenants).where(eq(schema.tenants.id, access.tenantId));
+    // Validity, plan and limits live on the main account of a multi-company group.
+    const [t] = own.parentId ? await db.select().from(schema.tenants).where(eq(schema.tenants.id, own.parentId)) : [own];
+    const company = await getSetting<{ name?: string; stateCode?: string; logo?: string }>(access.tenantId, 'company');
+    const [{ n: firms }] = await db.execute<{ n: number }>(dsql`
+      SELECT count(*)::int n FROM (SELECT ${u.tenantId}::uuid tid UNION SELECT tenant_id FROM user_tenants WHERE user_id = ${u.id}) x`);
     tenant = {
-      id: t.id,
-      businessName: company.name || t.businessName,
+      id: own.id,
+      groupId: t.id,
+      firms,
+      maxCompanies: t.maxCompanies,
+      businessName: company.name || own.businessName,
       validUntil: t.validUntil,
       daysLeft: daysBetween(todayIST(), t.validUntil),
       plan: t.plan,
@@ -37,7 +46,7 @@ export async function sessionPayload(userId: string) {
     };
   }
   const branding = await getPlatform('branding');
-  return { user: { id: u.id, name: u.name, username: u.username, role: u.role, tenantId: u.tenantId }, tenant, branding };
+  return { user: { id: u.id, name: u.name, username: u.username, role: access.role, tenantId: access.tenantId, homeTenantId: u.tenantId }, tenant, branding };
 }
 
 export default async function authRoutes(app: FastifyInstance) {
@@ -56,14 +65,31 @@ export default async function authRoutes(app: FastifyInstance) {
       throw unauthorized('Wrong username or password');
     }
     fails.delete(key);
-    if (u.tenantId) await assertTenantUsable(u.tenantId);
+    // Open the firm the user worked in last time (multi-company), if they still have access.
+    const last = u.lastTenantId && (await resolveAccess(u, u.lastTenantId)) ? u.lastTenantId : u.tenantId;
+    if (last) await assertTenantUsable(last);
     await db.update(schema.users).set({ lastLoginAt: new Date() }).where(eq(schema.users.id, u.id));
-    await logActivity(u.tenantId, u.id, 'login');
-    const token = app.jwt.sign({ sub: u.id, tv: u.tokenVersion }, { expiresIn: '30d' });
-    return { token, ...(await sessionPayload(u.id)) };
+    await logActivity(last, u.id, 'login');
+    const token = app.jwt.sign({ sub: u.id, tv: u.tokenVersion, ...(last && last !== u.tenantId ? { tid: last } : {}) }, { expiresIn: '30d' });
+    return { token, ...(await sessionPayload(u.id, last)) };
   });
 
-  app.get('/api/auth/me', { preHandler: [app.authenticate] }, async (req) => ({ ...(await sessionPayload(req.auth.id)), impersonating: Boolean(req.auth.impersonatedBy) }));
+  app.get('/api/auth/me', { preHandler: [app.authenticate] }, async (req) => ({ ...(await sessionPayload(req.auth.id, req.auth.tenantId)), impersonating: Boolean(req.auth.impersonatedBy) }));
+
+  /** Multi-company: open another firm without signing out. */
+  app.post('/api/auth/switch', { preHandler: [app.authenticate] }, async (req) => {
+    const { tenantId } = parse(z.object({ tenantId: z.string().uuid() }), req.body);
+    const [u] = await db.select().from(schema.users).where(eq(schema.users.id, req.auth.id));
+    const access = await resolveAccess(u, tenantId);
+    if (!access) throw forbidden('You do not have access to this firm');
+    if (!req.auth.impersonatedBy) {
+      await assertTenantUsable(tenantId);
+      await db.update(schema.users).set({ lastTenantId: tenantId }).where(eq(schema.users.id, u.id));
+    }
+    const payload = { sub: u.id, tv: u.tokenVersion, ...(tenantId !== u.tenantId ? { tid: tenantId } : {}), ...(req.auth.impersonatedBy ? { imp: req.auth.impersonatedBy } : {}) };
+    const token = app.jwt.sign(payload, { expiresIn: req.auth.impersonatedBy ? '2h' : '30d' });
+    return { token, ...(await sessionPayload(u.id, tenantId)), impersonating: Boolean(req.auth.impersonatedBy) };
+  });
 
   app.post('/api/auth/change-password', { preHandler: [app.authenticate] }, async (req) => {
     if (req.auth.impersonatedBy) throw badRequest('Not allowed while viewing as a client');
@@ -75,7 +101,8 @@ export default async function authRoutes(app: FastifyInstance) {
       .set({ passwordHash: await bcrypt.hash(body.newPassword, 10), tokenVersion: dsql`${schema.users.tokenVersion} + 1` })
       .where(eq(schema.users.id, u.id));
     const [fresh] = await db.select().from(schema.users).where(eq(schema.users.id, u.id));
-    return { token: app.jwt.sign({ sub: u.id, tv: fresh.tokenVersion }, { expiresIn: '30d' }) };
+    const tid = req.auth.tenantId && req.auth.tenantId !== u.tenantId ? { tid: req.auth.tenantId } : {};
+    return { token: app.jwt.sign({ sub: u.id, tv: fresh.tokenVersion, ...tid }, { expiresIn: '30d' }) };
   });
 
   // ---- public (no login)

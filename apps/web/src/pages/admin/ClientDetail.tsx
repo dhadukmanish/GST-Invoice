@@ -22,7 +22,7 @@ export default function ClientDetail() {
   const save = useSave({ invalidate: inval, success: 'Saved' });
   const act = useSave({ invalidate: inval });
   useEffect(() => {
-    if (q.data) setF({ businessName: q.data.businessName, contactName: q.data.contactName, phone: q.data.phone, email: q.data.email, plan: q.data.plan, validUntil: q.data.validUntil, maxUsers: q.data.maxUsers, whatsappAllowed: q.data.whatsappAllowed, notes: q.data.notes, stateCode: '', gstin: '' });
+    if (q.data) setF({ businessName: q.data.businessName, contactName: q.data.contactName, phone: q.data.phone, email: q.data.email, plan: q.data.plan, validUntil: q.data.validUntil, maxUsers: q.data.maxUsers, maxCompanies: q.data.maxCompanies, whatsappAllowed: q.data.whatsappAllowed, notes: q.data.notes, stateCode: '', gstin: '' });
   }, [q.data]);
   if (q.isLoading || !f) return <Loading />;
   const t = q.data;
@@ -96,6 +96,7 @@ export default function ClientDetail() {
             <Field label="Plan"><input className="input" value={f.plan} onChange={(e) => setF({ ...f, plan: e.target.value })} /></Field>
             <Field label="Valid till"><input className="input" type="date" value={f.validUntil} onChange={(e) => setF({ ...f, validUntil: e.target.value })} /></Field>
             <Field label="Max users"><input className="input" type="number" min={1} value={f.maxUsers} onChange={(e) => setF({ ...f, maxUsers: Number(e.target.value) })} /></Field>
+            <Field label="Max firms" hint="Multi-company: client can add this many firms (incl. main)"><input className="input" type="number" min={1} max={50} value={f.maxCompanies} onChange={(e) => setF({ ...f, maxCompanies: Number(e.target.value) })} /></Field>
             <div className="sm:col-span-2"><Switch checked={f.whatsappAllowed} onChange={(v) => setF({ ...f, whatsappAllowed: v })} label="Allow shared platform WhatsApp" hint="Used only when the client has no own API token and platform sharing is on" /></div>
             <Field label="Internal notes" className="sm:col-span-2"><textarea className="input" rows={2} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
           </div>
@@ -121,6 +122,19 @@ export default function ClientDetail() {
               ))}
             </div>
           </div>
+          {t.companies?.length > 0 && (
+            <div className="card">
+              <div className="border-b border-line px-4 py-2.5 text-sm font-semibold">Other firms ({t.companies.length + 1}/{t.maxCompanies})</div>
+              <div className="divide-y divide-slate-100 text-sm">
+                {t.companies.map((c: any) => (
+                  <div key={c.id} className="flex items-center justify-between px-4 py-2.5">
+                    <div><div className="font-medium">{c.name}</div><div className="text-xs text-slate-500">{c.gstin || 'No GSTIN'}</div></div>
+                    <div className="text-xs text-slate-500">{c.invoices} invoices</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="card">
             <div className="border-b border-line px-4 py-2.5 text-sm font-semibold">Recent activity</div>
             <div className="max-h-72 divide-y divide-slate-100 overflow-y-auto text-xs">

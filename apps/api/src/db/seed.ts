@@ -29,6 +29,7 @@ if (process.env.SEED_DEMO === 'true') {
       plan: 'Demo',
       validUntil: addMonths(todayIST(), 12),
       maxUsers: 3,
+      maxCompanies: 2,
       whatsappAllowed: true,
       notes: 'Demo account',
       username: 'demo',

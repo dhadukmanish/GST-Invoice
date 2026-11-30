@@ -27,6 +27,7 @@ import {
 import { fmtDate } from '@gst/shared';
 import { useAuth } from '@/lib/store';
 import { queryClient } from '@/lib/api';
+import { CompanySwitcher } from './CompanySwitcher';
 import { challanTypes, useCan, useFeatures } from '@/lib/hooks';
 import { roleName, type Permission } from '@gst/shared';
 import { cx } from './ui';
@@ -251,10 +252,11 @@ export function AppLayout({ admin }: { admin?: boolean }) {
             </button>
             <div className="min-w-0">
               <div className="truncate text-base font-bold text-slate-900">{title}</div>
-              <div className="truncate text-[11px] text-slate-500 lg:hidden">{sub}</div>
+              {!((t?.firms ?? 1) > 1 || (t?.maxCompanies ?? 1) > 1) && <div className="truncate text-[11px] text-slate-500 lg:hidden">{sub}</div>}
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            {!admin && <CompanySwitcher />}
             {!admin && canBill && (
               <NavLink to="/invoices/new" className="btn-primary hidden sm:inline-flex">
                 <Plus className="h-4 w-4" /> New Invoice

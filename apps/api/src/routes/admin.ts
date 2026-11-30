@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
-import { and, desc, eq, ilike, or, sql as dsql } from 'drizzle-orm';
+import { and, desc, eq, ilike, inArray, isNull, or, sql as dsql } from 'drizzle-orm';
 import { addMonths, createTenantSchema, daysBetween, fillTemplate, tenantSchema, todayIST, userSchema } from '@gst/shared';
 import { db, schema } from '../db/client';
 import { badRequest, notFound } from '../lib/errors';
@@ -38,7 +38,7 @@ export default async function adminRoutes(app: FastifyInstance) {
   app.get('/api/admin/tenants', pre, async (req) => {
     const q = z.object({ q: z.string().optional(), filter: z.enum(['all', 'active', 'expiring', 'expired', 'suspended']).default('all') }).parse(req.query);
     const today = todayIST();
-    const conds = [];
+    const conds: (ReturnType<typeof isNull> | undefined)[] = [isNull(schema.tenants.parentId)];
     if (q.q) conds.push(or(ilike(schema.tenants.businessName, like(q.q)), ilike(schema.tenants.phone, like(q.q)), ilike(schema.tenants.contactName, like(q.q))));
     if (q.filter === 'active') conds.push(dsql`${schema.tenants.status}='active' AND ${schema.tenants.validUntil} >= ${today}`);
     if (q.filter === 'expiring') conds.push(dsql`${schema.tenants.status}='active' AND ${schema.tenants.validUntil} >= ${today} AND ${schema.tenants.validUntil} <= (${today}::date + 15)`);
@@ -51,11 +51,12 @@ export default async function adminRoutes(app: FastifyInstance) {
         invoices: dsql<number>`(SELECT count(*)::int FROM invoices i WHERE i.tenant_id = "tenants"."id")`,
         lastLogin: dsql<string | null>`(SELECT max(last_login_at) FROM users u WHERE u.tenant_id = "tenants"."id")`,
         adminUsername: dsql<string | null>`(SELECT username FROM users u WHERE u.tenant_id = "tenants"."id" AND u.role='admin' ORDER BY created_at LIMIT 1)`,
+        companies: dsql<number>`(SELECT count(*)::int + 1 FROM tenants c WHERE c.parent_id = "tenants"."id")`,
       })
       .from(schema.tenants)
       .where(conds.length ? and(...conds) : undefined)
       .orderBy(schema.tenants.validUntil);
-    return rows.map((r) => ({ ...r.t, users: r.users, invoices: r.invoices, lastLogin: r.lastLogin, adminUsername: r.adminUsername, daysLeft: daysBetween(today, r.t.validUntil) }));
+    return rows.map((r) => ({ ...r.t, users: r.users, invoices: r.invoices, lastLogin: r.lastLogin, adminUsername: r.adminUsername, companies: r.companies, daysLeft: daysBetween(today, r.t.validUntil) }));
   });
 
   app.post('/api/admin/tenants', pre, async (req) => {
@@ -81,7 +82,11 @@ export default async function adminRoutes(app: FastifyInstance) {
       (SELECT count(*)::int FROM customers WHERE tenant_id=${id}) customers,
       (SELECT coalesce(sum(total),0)::float FROM invoices WHERE tenant_id=${id} AND status<>'cancelled') sales`);
     const activity = await db.select().from(schema.activityLog).where(eq(schema.activityLog.tenantId, id)).orderBy(desc(schema.activityLog.createdAt)).limit(15);
-    return { ...t, daysLeft: daysBetween(todayIST(), t.validUntil), users, company: { gstin: company.gstin, stateCode: company.stateCode, name: company.name }, usage, activity };
+    const companies = await db.execute<{ id: string; name: string; gstin: string; invoices: number; created_at: string }>(dsql`
+      SELECT t.id, coalesce(s.value->>'name', t.business_name) name, coalesce(s.value->>'gstin','') gstin,
+        (SELECT count(*)::int FROM invoices i WHERE i.tenant_id = t.id) invoices, t.created_at::text
+      FROM tenants t LEFT JOIN settings s ON s.tenant_id = t.id AND s.key = 'company' WHERE t.parent_id = ${id} ORDER BY t.created_at`);
+    return { ...t, daysLeft: daysBetween(todayIST(), t.validUntil), users, company: { gstin: company.gstin, stateCode: company.stateCode, name: company.name }, usage, activity, companies };
   });
 
   app.put('/api/admin/tenants/:id', pre, async (req) => {
@@ -90,6 +95,8 @@ export default async function adminRoutes(app: FastifyInstance) {
     const { gstin: _g, stateCode: _s, ...rest } = body;
     const [t] = await db.update(schema.tenants).set({ ...rest, updatedAt: new Date() }).where(eq(schema.tenants.id, id)).returning();
     if (!t) throw notFound();
+    // Other firms of the group follow the main account's plan, validity and limits.
+    await db.update(schema.tenants).set({ plan: t.plan, validUntil: t.validUntil, maxUsers: t.maxUsers, whatsappAllowed: t.whatsappAllowed, updatedAt: new Date() }).where(eq(schema.tenants.parentId, id));
     await logActivity(id, req.auth.id, 'tenant.update', `valid till ${t.validUntil}`);
     return t;
   });
@@ -103,6 +110,7 @@ export default async function adminRoutes(app: FastifyInstance) {
     const from = t.validUntil > today ? t.validUntil : today;
     const validUntil = body.validUntil ?? addMonths(from, body.months ?? 1);
     const [u] = await db.update(schema.tenants).set({ validUntil, status: 'active', updatedAt: new Date() }).where(eq(schema.tenants.id, id)).returning();
+    await db.update(schema.tenants).set({ validUntil, status: 'active', updatedAt: new Date() }).where(eq(schema.tenants.parentId, id));
     await logActivity(id, req.auth.id, 'tenant.extend', `valid till ${validUntil}`);
     return u;
   });
@@ -112,6 +120,7 @@ export default async function adminRoutes(app: FastifyInstance) {
     const { status } = parse(z.object({ status: z.enum(['active', 'suspended']) }), req.body);
     const [u] = await db.update(schema.tenants).set({ status, updatedAt: new Date() }).where(eq(schema.tenants.id, id)).returning();
     if (!u) throw notFound();
+    await db.update(schema.tenants).set({ status, updatedAt: new Date() }).where(eq(schema.tenants.parentId, id));
     await logActivity(id, req.auth.id, `tenant.${status}`);
     return u;
   });
@@ -122,9 +131,13 @@ export default async function adminRoutes(app: FastifyInstance) {
     const [t] = await db.select().from(schema.tenants).where(eq(schema.tenants.id, id));
     if (!t) throw notFound();
     if (confirm.trim() !== t.businessName.trim()) throw badRequest('Type the business name exactly to confirm delete');
+    const ids = [id, ...(await db.select({ id: schema.tenants.id }).from(schema.tenants).where(eq(schema.tenants.parentId, id))).map((r) => r.id)];
     await db.transaction(async (tx) => {
-      await tx.delete(schema.payments).where(eq(schema.payments.tenantId, id));
-      await tx.delete(schema.invoices).where(eq(schema.invoices.tenantId, id));
+      await tx.delete(schema.payments).where(inArray(schema.payments.tenantId, ids));
+      await tx.delete(schema.challans).where(inArray(schema.challans.tenantId, ids));
+      await tx.delete(schema.invoices).where(inArray(schema.invoices.tenantId, ids));
+      await tx.delete(schema.customers).where(inArray(schema.customers.tenantId, ids));
+      await tx.delete(schema.tenants).where(inArray(schema.tenants.id, ids.slice(1).length ? ids.slice(1) : ['00000000-0000-0000-0000-000000000000']));
       await tx.delete(schema.tenants).where(eq(schema.tenants.id, id));
     });
     await logActivity(null, req.auth.id, 'tenant.delete', t.businessName);

@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 
 export interface Session {
-  user: { id: string; name: string; username: string; role: 'superadmin' | 'admin' | 'accountant' | 'staff' | 'dispatch' | 'ca'; tenantId: string | null };
-  tenant: null | { id: string; businessName: string; validUntil: string; daysLeft: number; plan: string; maxUsers: number; stateCode: string; setupDone: boolean };
+  user: { id: string; name: string; username: string; role: 'superadmin' | 'admin' | 'accountant' | 'staff' | 'dispatch' | 'ca'; tenantId: string | null; homeTenantId?: string | null };
+  tenant: null | { id: string; businessName: string; validUntil: string; daysLeft: number; plan: string; maxUsers: number; stateCode: string; setupDone: boolean; groupId?: string; firms?: number; maxCompanies?: number };
   branding: Record<string, unknown>;
   impersonating?: boolean;
 }
